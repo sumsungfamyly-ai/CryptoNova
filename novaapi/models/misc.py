@@ -40,6 +40,7 @@ class SupportTicket(Base, IdMixin, TimestampMixin):
     subject: Mapped[str] = mapped_column(String(200), nullable=False)
     message: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(16), default="open", server_default="open", nullable=False, index=True)
+    attachment: Mapped[str | None] = mapped_column(Text)  # optional screenshot as a data:image/... URL (resized client-side)
 
 
 class Watchlist(Base, IdMixin, TimestampMixin):

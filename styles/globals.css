@@ -1,8 +1,54 @@
 @tailwind base; @tailwind components; @tailwind utilities;
-:root { --bg:#F7F8FA; --card:#FFFFFF; --ink:#17181C; --mute:#8A8D98; --line:#ECEDF1; }
-:root[data-theme="dark"] { --bg:#111318; --card:#1A1D24; --ink:#F3F4F7; --mute:#8A8D98; --line:#262A33; }
-html, body { background: var(--bg); color: var(--ink); -webkit-tap-highlight-color: transparent; }
-body { font-family: Inter, -apple-system, "SF Pro Display", "Segoe UI", Roboto, sans-serif; overscroll-behavior: none; }
-.safe-b { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); }
-input { font-size: 16px; }
-.no-scrollbar::-webkit-scrollbar{display:none}.no-scrollbar{scrollbar-width:none}
+
+/* ---- design tokens (RGB triplets so Tailwind opacity modifiers work) ---- */
+:root {
+  --bg: 244 245 250; --card: 255 255 255; --ink: 20 21 28; --mute: 120 124 144; --line: 228 230 240;
+  --card-a: .86; --shadow: 0 10px 34px -16px rgba(40, 30, 110, .22);
+}
+:root[data-theme="dark"] {
+  --bg: 8 8 14; --card: 26 26 42; --ink: 244 244 251; --mute: 139 143 165; --line: 48 48 72;
+  --card-a: .55; --shadow: 0 14px 44px -18px rgba(0, 0, 0, .75);
+  color-scheme: dark;
+}
+html { background: rgb(var(--bg)); color: rgb(var(--ink)); -webkit-tap-highlight-color: transparent; }
+body { font-family: Inter, -apple-system, "SF Pro Display", "Segoe UI", Roboto, sans-serif; overscroll-behavior: none; background: transparent; }
+input, textarea { font-size: 16px; }
+::placeholder { color: rgb(var(--mute)); opacity: .8; }
+.safe-b { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 92px); }
+.no-scrollbar::-webkit-scrollbar { display: none; } .no-scrollbar { scrollbar-width: none; }
+
+/* ---- aurora backdrop (Mini App only: html.nova-app) ---- */
+html.nova-app body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(60% 38% at 12% 0%, rgba(124, 58, 237, .30), transparent 62%),
+    radial-gradient(50% 34% at 100% 8%, rgba(37, 99, 235, .24), transparent 62%),
+    radial-gradient(55% 40% at 55% 100%, rgba(20, 184, 166, .14), transparent 62%);
+}
+html.nova-app:not([data-theme="dark"]) body::before { opacity: .5; }
+
+/* ---- surfaces ---- */
+.glass { background: rgb(var(--card) / var(--card-a)); border: 1px solid rgb(var(--line)); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: var(--shadow); }
+.nova-hero {
+  position: relative; overflow: hidden; color: #fff; border-radius: 28px;
+  background: linear-gradient(135deg, #5B21B6 0%, #7C3AED 42%, #3B82F6 100%); background-size: 200% 200%;
+  animation: gradientShift 14s ease infinite; box-shadow: 0 24px 60px -24px rgba(124, 58, 237, .85), inset 0 1px 0 rgba(255, 255, 255, .25);
+}
+.orb { position: absolute; border-radius: 9999px; filter: blur(34px); pointer-events: none; animation: pulseGlow 6s ease-in-out infinite; }
+.btn-grad { background: linear-gradient(135deg, #7C3AED, #4F46E5 55%, #2563EB); color: #fff; box-shadow: 0 12px 30px -12px rgba(124, 58, 237, .9); transition: transform .12s ease, box-shadow .2s ease; }
+.btn-grad:active { transform: scale(.97); }
+.btn-grad:disabled { opacity: .5; box-shadow: none; }
+.chip { border: 1px solid rgb(var(--line)); background: rgb(var(--card) / .55); transition: all .2s ease; }
+.chip-on { background: linear-gradient(135deg, #7C3AED, #4F46E5); color: #fff; border-color: transparent; box-shadow: 0 8px 22px -10px rgba(124, 58, 237, .95); }
+.nav-glass { background: rgb(var(--card) / .72); backdrop-filter: blur(22px) saturate(1.5); -webkit-backdrop-filter: blur(22px) saturate(1.5); border-top: 1px solid rgb(var(--line)); }
+.glow-text { text-shadow: 0 0 26px rgba(167, 139, 250, .6); }
+.chart-glow .recharts-area-curve { filter: drop-shadow(0 0 7px rgba(139, 92, 246, .65)); }
+.skeleton { background: linear-gradient(90deg, rgb(var(--line) / .5) 25%, rgb(var(--line) / .95) 37%, rgb(var(--line) / .5) 63%); background-size: 400% 100%; animation: shimmer 1.4s ease infinite; border-radius: 14px; }
+.live-dot { width: 8px; height: 8px; border-radius: 9999px; background: #22C997; box-shadow: 0 0 10px #22C997; animation: pulseGlow 2s ease-in-out infinite; }
+.theme-fade, .theme-fade * { transition: background-color .4s ease, color .4s ease, border-color .4s ease, box-shadow .4s ease !important; }
+
+@keyframes shimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+@keyframes gradientShift { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+@keyframes pulseGlow { 0%, 100% { opacity: .55; transform: scale(1); } 50% { opacity: 1; transform: scale(1.12); } }
+@keyframes floatUp { 0% { transform: translateY(0) scale(1); opacity: 0; } 20% { opacity: .9; } 100% { transform: translateY(-160px) scale(.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .nova-hero, .orb, .skeleton, .live-dot { animation: none !important; } }

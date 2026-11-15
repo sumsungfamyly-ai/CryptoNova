@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { BarChart3, Bell, Coins, FileText, Gem, LogOut, Settings as Cog, Shield, Users as UsersIcon, Wallet as WalletIcon, ArrowLeftRight } from "lucide-react";
+import { BarChart3, Bell, Coins, FileText, Gem, LogOut, Settings as Cog, Shield, Users as UsersIcon, Wallet as WalletIcon, ArrowLeftRight, LifeBuoy } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import LangSwitch from "../LangSwitch";
 import { api, money, setCsrf } from "../../lib/adminApi";
@@ -149,10 +149,24 @@ function Settings() {
     {act && <Action title={`Edit ${act.k}`} fields={[{ key: "json", label: "JSON value", value: JSON.stringify(act.v) }]} onSubmit={(b: any) => api("/settings", "PUT", { key: act.k, value: JSON.parse(b.json ?? JSON.stringify(act.v)), reason: b.reason, confirm: true })} onClose={(r: boolean) => { setAct(null); r && reload(); }} />}</div>);
 }
 
+function SupportTickets() {
+  const [st, setSt] = useState(""); const { d, reload } = useGet<any[]>(`/support?status=${st}`); const [sel, setSel] = useState<any>(null); const [img, setImg] = useState("");
+  const pick = async (t: any) => { setSel(t); setImg(""); if (t.has_image) { try { const r = await api(`/support/${t.id}/image`); setImg(r.image); } catch { /* ignore */ } } };
+  const setStatus = async (status: string) => { await api(`/support/${sel.id}`, "PUT", { status }); setSel({ ...sel, status }); reload(); };
+  return (<div className="space-y-4">
+    <select className="px-3 py-2 rounded-xl border border-line text-sm bg-white" value={st} onChange={(e) => setSt(e.target.value)}><option value="">All statuses</option><option value="open">open</option><option value="in_progress">in_progress</option><option value="closed">closed</option></select>
+    <Card><Table rows={d} onRow={pick} cols={[["User", (r) => "@" + r.username], ["Subject", (r) => r.subject], ["Message", (r) => <span className="line-clamp-2">{r.message}</span>], ["Status", (r) => <Badge v={r.status} />], ["Created", (r) => r.created_at.slice(0, 16)]]} /></Card>
+    {sel && <Card className="space-y-3"><div className="flex justify-between"><div className="font-semibold">@{sel.username} <Badge v={sel.status} /></div><Btn kind="s" onClick={() => setSel(null)}>Close</Btn></div>
+      <div className="text-sm whitespace-pre-wrap">{sel.message}</div>
+      {sel.has_image ? (img ? <img src={img} alt="" className="max-w-full max-h-80 rounded-xl border border-line" /> : <div className="text-mute text-sm">Loading…</div>) : <div className="text-mute text-sm">No attachment</div>}
+      <div className="flex gap-2"><Btn kind="s" onClick={() => setStatus("open")}>Open</Btn><Btn kind="s" onClick={() => setStatus("in_progress")}>In progress</Btn><Btn onClick={() => setStatus("closed")}>Closed</Btn></div></Card>}
+  </div>);
+}
+
 const NAV: [string, string, any, string, any][] = [["Dashboard", "dashboard.view", BarChart3, "d", Dashboard], ["Users", "users.view", UsersIcon, "u", Users], ["Wallets", "wallets.view", WalletIcon, "w", Wallets],
   ["Assets", "assets.view", Coins, "a", Assets], ["Transactions", "transactions.view", ArrowLeftRight, "t", Transactions], ["Token Management", "assets.manage", Gem, "m", Assets],
   ["Issuance", "issuance.manage", Gem, "i", Issuance], ["Notifications", "notifications.send", Bell, "n", Notifications], ["Administrators", "admins.manage", Shield, "x", Admins],
-  ["Audit Logs", "logs.view", FileText, "l", Logs], ["Settings", "settings.manage", Cog, "s", Settings]];
+  ["Support", "users.view", LifeBuoy, "p", SupportTickets], ["Audit Logs", "logs.view", FileText, "l", Logs], ["Settings", "settings.manage", Cog, "s", Settings]];
 
 function Login({ onOk }: any) {
   const [f, setF] = useState({ email: "", password: "", totp: "" }); const [err, setErr] = useState("");

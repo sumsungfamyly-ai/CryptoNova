@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from novaapi.api.admin_deps import COOKIE, Ctx, audit, client_ip, csrf_for, current_admin, require
 from novaapi.api.deps import get_session
 from novaapi.core.config import settings
-from novaapi.models import (Admin, AdminLog, AdminRole, AdminSession, Asset, Balance, Notification, Setting, TokenIssuance,
+from novaapi.models import (Admin, AdminLog, AdminRole, AdminSession, Asset, Balance, Notification, Setting, SupportTicket, TokenIssuance,
                         Transaction, User, Wallet)
 from novaapi.security.passwords import hash_password, new_totp_secret, verify_password, verify_totp
 from novaapi.security.ratelimit import RateLimited, can_manage, limiter
@@ -619,3 +619,38 @@ async def export_transactions(type: str = "", status: str = "", q: str = "", ctx
     await audit(s, ctx, "transactions_exported", "transaction", None, None, {"rows": len(rows), "filters": {"type": type, "status": status, "q": q}}, "CSV export")
     await s.commit()
     return Response(buf.getvalue(), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=cryptonova_transactions.csv"})
+
+
+# ---------------- support inbox ----------------
+@router.get("/support")
+async def support_list(status: str = "", ctx: Ctx = Depends(require("users.view")), s: AsyncSession = Depends(get_session)):
+    st = (select(SupportTicket.id, User.username, SupportTicket.subject, SupportTicket.message, SupportTicket.status,
+                 SupportTicket.attachment.is_not(None), SupportTicket.created_at).join(User, User.id == SupportTicket.user_id))
+    if status:
+        st = st.where(SupportTicket.status == status)
+    rows = (await s.execute(st.order_by(SupportTicket.created_at.desc()).limit(200))).all()
+    return [{"id": str(i), "username": un, "subject": sub, "message": msg, "status": stt, "has_image": bool(img), "created_at": c.isoformat()}
+            for i, un, sub, msg, stt, img, c in rows]
+
+
+@router.get("/support/{tid}/image")
+async def support_image(tid: uuid.UUID, ctx: Ctx = Depends(require("users.view")), s: AsyncSession = Depends(get_session)):
+    img = (await s.execute(select(SupportTicket.attachment).where(SupportTicket.id == tid))).scalar_one_or_none()
+    if not img:
+        raise HTTPException(404, "no attachment")
+    return {"image": img}
+
+
+class TicketStatus(BaseModel):
+    status: str = Field(pattern="^(open|in_progress|closed)$")
+
+
+@router.put("/support/{tid}")
+async def support_set(tid: uuid.UUID, b: TicketStatus, ctx: Ctx = Depends(require("users.note")), s: AsyncSession = Depends(get_session)):
+    t = (await s.execute(select(SupportTicket).where(SupportTicket.id == tid))).scalar_one_or_none()
+    if not t:
+        raise HTTPException(404, "ticket not found")
+    prev, t.status = t.status, b.status
+    await audit(s, ctx, "support_status", "ticket", t.id, {"status": prev}, {"status": b.status}, "status changed")
+    await s.commit()
+    return {"ok": True}

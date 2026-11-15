@@ -39,7 +39,8 @@ def asset_out(a: Asset) -> dict:
     return {"symbol": a.symbol, "name": a.name, "description": a.description, "icon": a.icon, "category": a.category,
             "price": str(a.virtual_price), "total_supply": str(a.total_supply),
             "max_supply": str(a.max_supply) if a.max_supply is not None else None,
-            "market_cap": str(a.total_supply * a.virtual_price), "is_demo": a.is_demo}
+            "market_cap": str(a.total_supply * a.virtual_price), "is_demo": a.is_demo,
+            "created_at": a.created_at.isoformat()}
 
 
 @router.post("/auth/telegram")
@@ -58,7 +59,8 @@ async def auth_telegram(body: TgAuth, s: AsyncSession = Depends(get_session)):
 async def me(u: User = Depends(current_user), s: AsyncSession = Depends(get_session)):
     n = (await s.execute(select(func.count()).select_from(Transaction).join(Wallet, or_(
         Wallet.id == Transaction.from_wallet_id, Wallet.id == Transaction.to_wallet_id)).where(Wallet.user_id == u.id))).scalar_one()
-    return {**user_out(u), "transactions": n}
+    p = (await s.execute(select(NotificationPreference).where(NotificationPreference.user_id == u.id))).scalar_one_or_none()
+    return {**user_out(u), "transactions": n, "notify_transfers": p.transfers if p else True, "notify_announcements": p.announcements if p else True}
 
 
 class LangIn(BaseModel):
@@ -173,13 +175,30 @@ async def set_prefs(body: PrefIn, u: User = Depends(current_user), s: AsyncSessi
 class TicketIn(BaseModel):
     subject: str = Field(min_length=1, max_length=200)
     message: str = Field(min_length=1, max_length=4000)
+    attachment: str | None = Field(default=None, max_length=700000)
 
 
 @router.post("/support")
 async def support(body: TicketIn, u: User = Depends(current_user), s: AsyncSession = Depends(get_session)):
-    t = SupportTicket(user_id=u.id, subject=body.subject, message=body.message)
+    if body.attachment and not body.attachment.startswith("data:image/"):
+        raise HTTPException(400, "attachment must be an image")
+    t = SupportTicket(user_id=u.id, subject=body.subject, message=body.message, attachment=body.attachment or None)
     s.add(t); await s.commit()
     return {"id": str(t.id), "status": t.status}
+
+
+@router.get("/support")
+async def my_tickets(u: User = Depends(current_user), s: AsyncSession = Depends(get_session)):
+    rows = (await s.execute(select(SupportTicket.id, SupportTicket.message, SupportTicket.status, SupportTicket.created_at, SupportTicket.attachment.is_not(None))
+                            .where(SupportTicket.user_id == u.id).order_by(SupportTicket.created_at.desc()).limit(20))).all()
+    return [{"id": str(i), "message": m[:200], "status": st, "created_at": c.isoformat(), "has_image": bool(img)} for i, m, st, c, img in rows]
+
+
+@router.get("/notifications")
+async def my_notifications(u: User = Depends(current_user), s: AsyncSession = Depends(get_session)):
+    rows = (await s.execute(select(Notification).where(Notification.user_id == u.id, Notification.status != "skipped")
+                            .order_by(Notification.created_at.desc()).limit(30))).scalars()
+    return [{"id": str(n.id), "type": n.type, "payload": n.payload, "created_at": n.created_at.isoformat()} for n in rows]
 
 
 @router.get("/assets/{symbol}/history", dependencies=[Depends(refresh_prices)])
