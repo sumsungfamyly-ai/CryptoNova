@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { BarChart3, Bell, Coins, FileText, Gem, LogOut, Settings as Cog, Shield, Users as UsersIcon, Wallet as WalletIcon, ArrowLeftRight, LifeBuoy } from "lucide-react";
+import { BarChart3, Bell, Coins, FileText, Gem, LogOut, Settings as Cog, Shield, Users as UsersIcon, Wallet as WalletIcon, ArrowLeftRight, LifeBuoy, ShieldCheck } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import LangSwitch from "../LangSwitch";
 import { api, money, setCsrf } from "../../lib/adminApi";
@@ -89,8 +89,8 @@ function Assets({ can }: any) {
       f: (b: any) => api("/assets", "POST", { ...b, category: b.category || "nova", virtual_price: b.virtual_price || "0", max_supply: b.max_supply || null }) })}>+ New asset</Btn>}
     <Card><Table rows={d} cols={[["Asset", (r) => <b>{r.symbol} <span className="font-normal text-mute">{r.name}</span></b>], ["Price", (r) => r.price], ["Supply", (r) => `${money(r.total_supply, 4)} / ${r.max_supply ? money(r.max_supply, 0) : "∞"}`], ["Status", (r) => <Badge v={r.is_active ? "active" : "disabled"} />],
       ["Actions", (r) => <div className="flex gap-1.5"><Btn kind="s" onClick={async () => setDist({ s: r.symbol, rows: await api(`/assets/${r.symbol}/distribution`) })}>Distribution</Btn>
-        {can("assets.manage") && <><Btn kind="s" onClick={() => setAct({ t: `Edit ${r.symbol}`, fields: [{ key: "virtual_price", label: "Price", value: r.price }, { key: "description", label: "Description", value: r.description }, { key: "icon", label: "Icon URL", value: r.icon || "" }, { key: "max_supply", label: "Max supply", value: r.max_supply || "" }],
-          f: (b: any) => api(`/assets/${r.symbol}`, "PUT", { reason: b.reason, confirm: true, virtual_price: b.virtual_price || r.price, description: b.description ?? r.description, icon: b.icon || r.icon, max_supply: (b.max_supply ?? r.max_supply) || null }) })}>Edit</Btn>
+        {can("assets.manage") && <><Btn kind="s" onClick={() => setAct({ t: `Edit ${r.symbol}`, fields: [{ key: "symbol", label: "Ticker", value: r.symbol }, { key: "name", label: "Name", value: r.name }, { key: "category", options: [r.category, ...["popular", "stable", "nova"].filter((x) => x !== r.category)] }, { key: "virtual_price", label: "Price", value: r.price }, { key: "description", label: "Description", value: r.description }, { key: "icon", label: "Icon URL", value: r.icon || "" }, { key: "max_supply", label: "Max supply", value: r.max_supply || "" }],
+          f: (b: any) => api(`/assets/${r.symbol}`, "PUT", { reason: b.reason, confirm: true, symbol: (b.symbol || r.symbol).toUpperCase(), name: b.name || r.name, category: b.category || r.category, virtual_price: b.virtual_price || r.price, description: b.description ?? r.description, icon: b.icon || r.icon, max_supply: (b.max_supply ?? r.max_supply) || null }) })}>Edit</Btn>
           <Btn kind={r.is_active ? "d" : "p"} onClick={() => setAct({ t: r.is_active ? `Deactivate ${r.symbol}` : `Activate ${r.symbol}`, f: (b: any) => api(`/assets/${r.symbol}`, "PUT", { ...b, is_active: !r.is_active }) })}>{r.is_active ? "Deactivate" : "Activate"}</Btn></>}</div>]]} /></Card>
     {dist && <Card><div className="flex justify-between mb-2"><b>{dist.s} holders</b><Btn kind="s" onClick={() => setDist(null)}>Close</Btn></div><Table rows={dist.rows} cols={[["User", (r) => "@" + r.username], ["Wallet", (r) => r.wallet], ["Amount", (r) => r.amount]]} /></Card>}
     {act && <Action title={act.t} fields={act.fields} onSubmit={act.f} onClose={(r: boolean) => { setAct(null); r && reload(); }} />}</div>);
@@ -145,7 +145,7 @@ function Logs() {
 function Settings() {
   const { d, reload } = useGet<any>("/settings"); const [act, setAct] = useState<any>(null);
   return (<div className="space-y-4"><Card>{d && Object.entries(d).map(([k, v]: any) => <div key={k} className="flex justify-between items-center py-2 border-b border-line last:border-0"><div><div className="font-medium">{k}</div><code className="text-xs text-mute">{JSON.stringify(v)}</code></div>
-    {["transfer_fee", "transfer_max_amount", "daily_limit", "swap_fee", "simulator_mode"].includes(k) && <Btn kind="s" onClick={() => setAct({ k, v })}>Edit</Btn>}</div>)}</Card>
+    {["transfer_fee", "transfer_max_amount", "daily_limit", "swap_fee", "simulator_mode", "referral_reward"].includes(k) && <Btn kind="s" onClick={() => setAct({ k, v })}>Edit</Btn>}</div>)}</Card>
     {act && <Action title={`Edit ${act.k}`} fields={[{ key: "json", label: "JSON value", value: JSON.stringify(act.v) }]} onSubmit={(b: any) => api("/settings", "PUT", { key: act.k, value: JSON.parse(b.json ?? JSON.stringify(act.v)), reason: b.reason, confirm: true })} onClose={(r: boolean) => { setAct(null); r && reload(); }} />}</div>);
 }
 
@@ -163,10 +163,37 @@ function SupportTickets() {
   </div>);
 }
 
+function Integrity({ can }: any) {
+  const g = useGet<any>("/audit/starting-grants"); const i = useGet<any>("/audit/integrity"); const [act, setAct] = useState(false); const [msg, setMsg] = useState("");
+  const run = async (b: any) => {
+    let after: string | null = null; let rev = 0; let skip = 0;
+    for (let n = 0; n < 200; n++) {
+      const r: any = await api("/audit/reverse-starting-grants", "POST", { reason: b.reason, confirm: true, scope: b.scope || "untouched", after });
+      rev += r.reversed; skip += r.skipped; setMsg(`Reversed ${rev}, skipped ${skip}`);
+      if (!r.next) break;
+      after = r.next;
+    }
+    g.reload(); i.reload();
+  };
+  return (<div className="space-y-4">
+    <Card className="space-y-2"><div className="font-semibold">Ledger integrity</div>
+      {i.d ? <><div className={i.d.ok ? "text-ok font-medium" : "text-bad font-medium"}>{i.d.ok ? "All checks passed" : "Problems found"}</div>
+        <div className="text-sm text-mute">Balance mismatches: {i.d.balance_mismatches.length} · Unbalanced transactions: {i.d.unbalanced_transactions} · Negative balances: {i.d.negative_balances} · Transactions without entries: {i.d.transactions_without_entries}</div>
+        {i.d.balance_mismatches.length > 0 && <Table rows={i.d.balance_mismatches} cols={[["Wallet", (r) => r.wallet], ["Asset", (r) => r.symbol], ["Balance", (r) => r.balance], ["Ledger", (r) => r.ledger]]} />}</> : <div className="animate-pulse h-10 bg-line rounded-xl" />}</Card>
+    <Card className="space-y-3"><div className="font-semibold">Starting grants (legacy)</div>
+      <div className="text-sm text-mute">These grants were made automatically before the rule of zero starting balances. Nothing changes unless you run the reversal. A reversal is a new audited debit that never goes below the current balance, and users are notified.</div>
+      <Table rows={g.d ? g.d.summary : null} cols={[["Asset", (r) => r.symbol], ["Wallets", (r) => r.wallets], ["Grants", (r) => r.grants], ["Total", (r) => r.total]]} />
+      {g.d && g.d.users.length > 0 && <Table rows={g.d.users} cols={[["User", (r) => "@" + r.username], ["Wallet", (r) => r.wallet], ["Granted value", (r) => "$" + money(r.granted_value)], ["Current value", (r) => "$" + money(r.current_value)], ["Other activity", (r) => (r.other_activity ? "yes" : "no")]]} />}
+      {msg && <div className="text-sm text-mute">{msg}</div>}
+      {can("wallets.adjust") && g.d && g.d.summary.length > 0 && <Btn kind="d" onClick={() => setAct(true)}>Reverse starting grants</Btn>}</Card>
+    {act && <Action title="Reverse starting grants" fields={[{ key: "scope", options: ["untouched", "all"] }]} onSubmit={run} onClose={() => setAct(false)} />}
+  </div>);
+}
+
 const NAV: [string, string, any, string, any][] = [["Dashboard", "dashboard.view", BarChart3, "d", Dashboard], ["Users", "users.view", UsersIcon, "u", Users], ["Wallets", "wallets.view", WalletIcon, "w", Wallets],
   ["Assets", "assets.view", Coins, "a", Assets], ["Transactions", "transactions.view", ArrowLeftRight, "t", Transactions], ["Token Management", "assets.manage", Gem, "m", Assets],
   ["Issuance", "issuance.manage", Gem, "i", Issuance], ["Notifications", "notifications.send", Bell, "n", Notifications], ["Administrators", "admins.manage", Shield, "x", Admins],
-  ["Support", "users.view", LifeBuoy, "p", SupportTickets], ["Audit Logs", "logs.view", FileText, "l", Logs], ["Settings", "settings.manage", Cog, "s", Settings]];
+  ["Integrity", "logs.view", ShieldCheck, "g", Integrity], ["Support", "users.view", LifeBuoy, "p", SupportTickets], ["Audit Logs", "logs.view", FileText, "l", Logs], ["Settings", "settings.manage", Cog, "s", Settings]];
 
 function Login({ onOk }: any) {
   const [f, setF] = useState({ email: "", password: "", totp: "" }); const [err, setErr] = useState("");

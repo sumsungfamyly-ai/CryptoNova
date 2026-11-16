@@ -2,7 +2,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from novaapi.models import Notification, NotificationPreference
 
-PREF_BY_TYPE = {"transfer_sent": "transfers", "transfer_received": "transfers", "admin_announcement": "announcements", "asset_created": "announcements"}
+PREF_BY_TYPE = {"transfer_sent": "transfers", "transfer_received": "transfers", "admin_announcement": "announcements", "asset_created": "announcements",
+                "swap_done": "transfers", "price_alert": "announcements", "referral_reward": "announcements"}
 
 
 async def enqueue(s: AsyncSession, user_id, ntype: str, payload: dict, dedupe_key: str, critical: bool = False) -> None:

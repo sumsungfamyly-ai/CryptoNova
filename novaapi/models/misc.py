@@ -3,7 +3,8 @@ from datetime import datetime
 from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
-from novaapi.models.base import Base, IdMixin, TimestampMixin
+from decimal import Decimal
+from novaapi.models.base import AMOUNT, Base, IdMixin, TimestampMixin
 
 
 class Notification(Base, IdMixin, TimestampMixin):
@@ -48,3 +49,15 @@ class Watchlist(Base, IdMixin, TimestampMixin):
     __table_args__ = (UniqueConstraint("user_id", "asset_id", name="user_asset"),)
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     asset_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("assets.id", ondelete="CASCADE"), nullable=False)
+
+
+class PriceAlert(Base, IdMixin, TimestampMixin):
+    """User price target; fires one notification when the (DEMO) price crosses it."""
+    __tablename__ = "price_alerts"
+    __table_args__ = (CheckConstraint("direction IN ('above','below')", name="direction_valid"), CheckConstraint("target > 0", name="target_positive"))
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    asset_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("assets.id", ondelete="CASCADE"), nullable=False, index=True)
+    target: Mapped[Decimal] = mapped_column(AMOUNT, nullable=False)
+    direction: Mapped[str] = mapped_column(String(8), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
+    triggered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

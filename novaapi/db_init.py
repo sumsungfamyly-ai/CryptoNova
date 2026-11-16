@@ -4,6 +4,8 @@ from novaapi.models import Base
 
 TYPES = "('transfer','admin_credit','admin_debit','issuance','initial_grant','fee','swap_in','swap_out')"
 STATEMENTS = [
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by UUID REFERENCES users(id) ON DELETE SET NULL",
+    "DELETE FROM settings WHERE key = 'starting_balances'",  # the starting-grant setting no longer exists
     "ALTER TABLE support_tickets ADD COLUMN IF NOT EXISTS attachment TEXT",
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS language VARCHAR(5) NOT NULL DEFAULT 'en'",
     """CREATE OR REPLACE FUNCTION ledger_zero_sum_check() RETURNS trigger AS $$

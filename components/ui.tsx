@@ -2,7 +2,10 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, YAxis } from "recharts";
-import { Sparkles, X } from "lucide-react";
+import { Check, Sparkles, X } from "lucide-react";
+import { copyToClipboard } from "../lib/clipboard";
+import { play } from "../lib/sound";
+import { toast } from "../lib/toast";
 
 export const NovaLogo = ({ size = 28 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 32 32" aria-label="CryptoNOVA" style={{ filter: "drop-shadow(0 0 10px rgba(139,92,246,.75))" }}>
@@ -189,6 +192,47 @@ export function Splash() {
         <div className="mt-1 text-xs text-mute">Your Digital Assets. Your Universe.</div>
         <div className="skeleton mx-auto mt-6 h-1 w-40" />
       </div>
+    </div>
+  );
+}
+
+/** Two stacked rounded cards. */
+export const CopyIcon = ({ size = 14 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="9" y="9" width="12" height="12" rx="3" /><path d="M15 9V6a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3v6a3 3 0 0 0 3 3h3" />
+  </svg>
+);
+
+/** Copy button: icon -> check mark + "Copied" toast, then back to the icon. Never use it for secrets. */
+export function CopyBtn({ value, className = "", size = 14 }: { value: string; className?: string; size?: number }) {
+  const [done, setDone] = useState(false);
+  const onClick = async (e: any) => {
+    e.stopPropagation();
+    if (await copyToClipboard(value)) { setDone(true); toast("Copied", "ok"); play("tap"); setTimeout(() => setDone(false), 1600); }
+    else toast("Could not copy", "err");
+  };
+  return (
+    <button type="button" onClick={onClick} aria-label="Copy" className={`inline-flex items-center justify-center p-1 rounded-md text-mute hover:text-brand align-middle ${className}`}>
+      <AnimatePresence mode="wait" initial={false}>
+        {done
+          ? <motion.span key="ok" initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.4, opacity: 0 }} className="text-ok inline-flex"><Check size={size} /></motion.span>
+          : <motion.span key="cp" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.6, opacity: 0 }} className="inline-flex"><CopyIcon size={size} /></motion.span>}
+      </AnimatePresence>
+    </button>
+  );
+}
+
+/** Animated "done" mark: glow burst + drawn check. */
+export function SuccessMark({ size = 84 }: { size?: number }) {
+  return (
+    <div className="relative mx-auto" style={{ width: size, height: size }}>
+      <motion.div className="absolute inset-0 rounded-full" style={{ background: "radial-gradient(circle, rgba(34,201,151,.5), transparent 70%)" }}
+        initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: [0.6, 1.6, 1.3], opacity: [0, 1, 0.7] }} transition={{ duration: 0.9 }} />
+      <motion.svg viewBox="0 0 52 52" width={size} height={size} className="relative" initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", damping: 12 }}>
+        <circle cx="26" cy="26" r="23" fill="rgba(34,201,151,.15)" stroke="#22C997" strokeWidth="2.5" />
+        <motion.path d="M15 27l8 8 14-16" fill="none" stroke="#22C997" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"
+          initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 0.25, duration: 0.45 }} />
+      </motion.svg>
     </div>
   );
 }

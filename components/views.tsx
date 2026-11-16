@@ -3,13 +3,14 @@ import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { ArrowDownLeft, ArrowUpRight, Bell, ChevronRight, Copy, Eye, EyeOff, History as HistoryIcon, ImagePlus, Layers, Repeat, Search, Settings as SettingsIcon, ShieldCheck, SlidersHorizontal, Sparkles, Star, Volume2, X } from "lucide-react";
 import { api, fmt, usd } from "../lib/api";
+import { copyToClipboard } from "../lib/clipboard";
 import { play, setSound, soundOn } from "../lib/sound";
 import { toast } from "../lib/toast";
 import LangSwitch from "./LangSwitch";
 import { useLoad } from "./screens";
-import { AnimatedNumber, AssetIcon, Card, Change, Chart, DemoTag, Empty, ErrorBox, NovaLogo, RangeTabs, Sheet, Skeleton, Sparkline, StatusBadge, Toggle, assetTheme } from "./ui";
+import { AnimatedNumber, AssetIcon, Card, Change, Chart, DemoTag, Empty, ErrorBox, NovaLogo, RangeTabs, Sheet, Skeleton, Sparkline, StatusBadge, Toggle, CopyBtn, assetTheme } from "./ui";
 
-const copyText = (v: string) => { try { navigator.clipboard?.writeText(v); } catch { /* ignore */ } toast("Copied", "ok"); play("tap"); };
+const copyText = async (v: string) => { if (await copyToClipboard(v)) { toast("Copied", "ok"); play("tap"); } else toast("Could not copy", "err"); };
 
 export const TX_LABEL: Record<string, string> = {
   swap_in: "Swap (received)", swap_out: "Swap (paid)", sent: "Sent", received: "Received", admin_credit: "Admin credit",
@@ -26,24 +27,27 @@ function txKind(t: any) {
 export function TxRow({ t, onOpen, i = 0 }: any) {
   const k = txKind(t);
   return (
-    <motion.button layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 8) * 0.03 }} whileTap={{ scale: 0.985 }}
-      onClick={() => onOpen && onOpen(t)} className="w-full text-left flex items-center gap-3 py-3 border-b border-line/60 last:border-0">
+    <motion.div role="button" tabIndex={0} layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 8) * 0.03 }} whileTap={{ scale: 0.985 }}
+      onClick={() => onOpen && onOpen(t)} className="w-full text-left flex items-center gap-3 py-3 border-b border-line/60 last:border-0 cursor-pointer">
       <div className={`w-11 h-11 rounded-full grid place-items-center shrink-0 ${k.tone}`}><k.Icon size={18} /></div>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2"><span className="font-medium">{TX_LABEL[t.type] || t.type}</span><StatusBadge status={t.status} /></div>
         <div className="text-xs text-mute truncate">{t.from ? `@${t.from}` : "System"} → {t.to ? `@${t.to}` : "System"}</div>
-        <div className="text-[11px] text-mute">{new Date(t.created_at).toLocaleString()} · <span className="font-mono">{t.id.slice(0, 8)}</span></div>
+        <div className="text-[11px] text-mute">{new Date(t.created_at).toLocaleString()} · <span className="font-mono">{t.id.slice(0, 8)}</span><CopyBtn value={t.id} size={12} /></div>
       </div>
       <div className={`font-semibold text-right ${k.plus ? "text-ok" : ""}`}>{k.plus ? "+" : "−"}{fmt(t.amount, 6)} {t.symbol}</div>
-    </motion.button>
+    </motion.div>
   );
 }
 
 export function TxSheet({ tx, onClose }: any) {
   const k = tx ? txKind(tx) : null;
-  const Row = ({ l, children }: any) => (
-    <div className="flex justify-between items-center gap-4 py-2.5 border-b border-line/60 last:border-0 text-sm"><span className="text-mute">{l}</span><span className="text-right break-all font-medium">{children}</span></div>
+  const Row = ({ l, children, copy }: any) => (
+    <div className="flex justify-between items-center gap-4 py-2.5 border-b border-line/60 last:border-0 text-sm">
+      <span className="text-mute">{l}</span><span className="text-right break-all font-medium inline-flex items-center gap-1">{children}{copy ? <CopyBtn value={String(copy)} /> : null}</span>
+    </div>
   );
+  const summary = tx ? `CryptoNOVA (DEMO)\n${TX_LABEL[tx.type] || tx.type}: ${k && k.plus ? "+" : "-"}${tx.amount} ${tx.symbol}\n${tx.from ? "@" + tx.from : "System"} -> ${tx.to ? "@" + tx.to : "System"}\n${new Date(tx.created_at).toLocaleString()}\nID: ${tx.id}\nStatus: ${tx.status}` : "";
   return (
     <Sheet open={!!tx} onClose={onClose} title="Details">
       {tx && k && (
@@ -54,13 +58,15 @@ export function TxSheet({ tx, onClose }: any) {
             <div className="mt-1 text-mute text-sm">{TX_LABEL[tx.type] || tx.type}</div>
           </div>
           <Card className="!py-1">
-            <Row l="Transaction ID"><button onClick={() => copyText(tx.id)} className="inline-flex items-center gap-1.5 font-mono text-xs">{tx.id.slice(0, 18)}…<Copy size={12} /></button></Row>
+            <Row l="Transaction ID" copy={tx.id}><span className="font-mono text-xs">{tx.id.slice(0, 18)}…</span></Row>
             <Row l="Status"><StatusBadge status={tx.status} /></Row>
-            <Row l="From">{tx.from ? `@${tx.from}` : "System"}</Row>
-            <Row l="To">{tx.to ? `@${tx.to}` : "System"}</Row>
+            <Row l="Amount" copy={tx.amount}>{fmt(tx.amount, 8)} {tx.symbol}</Row>
+            <Row l="From" copy={tx.from || undefined}>{tx.from ? `@${tx.from}` : "System"}</Row>
+            <Row l="To" copy={tx.to || undefined}>{tx.to ? `@${tx.to}` : "System"}</Row>
             <Row l="Fee">{Number(tx.fee) ? `${fmt(tx.fee, 8)} ${tx.symbol}` : "None"}</Row>
             <Row l="Date">{new Date(tx.created_at).toLocaleString()}</Row>
           </Card>
+          <button onClick={() => copyText(summary)} className="w-full py-3 rounded-2xl glass font-medium inline-flex items-center justify-center gap-2">Copy details</button>
         </div>
       )}
     </Sheet>
@@ -69,12 +75,17 @@ export function TxSheet({ tx, onClose }: any) {
 
 const N_TITLE: Record<string, string> = {
   transfer_sent: "Transfer sent", transfer_received: "Transfer received", wallet_created: "Wallet created", admin_announcement: "Announcement",
-  account_restricted: "Account restricted", system_maintenance: "Maintenance", asset_created: "New asset",
+  account_restricted: "Account restricted", system_maintenance: "Maintenance", asset_created: "New asset", swap_done: "Swap completed",
+  price_alert: "Price alert", referral_reward: "Referral reward", balance_adjusted: "Balance adjusted",
 };
 function notifDetail(n: any): string {
   const p = n.payload || {};
   if (n.type === "transfer_sent") return `${p.amount} ${p.symbol} → ${p.to}`;
   if (n.type === "transfer_received") return `${p.amount} ${p.symbol} ← ${p.from}`;
+  if (n.type === "swap_done") return `${p.amount_in} ${p.from} → ${p.amount_out} ${p.to}`;
+  if (n.type === "price_alert") return `${p.symbol}: ${p.price} (${p.target})`;
+  if (n.type === "referral_reward") return `${p.amount} ${p.symbol}`;
+  if (n.type === "balance_adjusted") return `${p.direction === "credit" ? "+" : "−"}${p.amount} ${p.symbol} · ${p.reason || ""}`;
   if (n.type === "wallet_created") return String(p.wallet_id || "");
   if (n.type === "asset_created") return String(p.symbol || "");
   return String(p.text || "");
@@ -106,6 +117,29 @@ export const Avatar = ({ me, size = 38 }: any) => me && me.photo_url
   : <div style={{ width: size, height: size }} className="rounded-full grid place-items-center font-semibold text-white btn-grad">{((me && me.first_name) || "?")[0]}</div>;
 
 const SectionTitle = ({ children, action }: any) => <div className="flex items-center justify-between mt-6 mb-2"><div className="font-semibold">{children}</div>{action}</div>;
+
+function EmptyWallet({ open, go }: any) {
+  const [about, setAbout] = useState(false);
+  return (
+    <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="glass rounded-[24px] p-6 text-center">
+      <div className="mx-auto mb-4 w-20 h-20 relative"><div className="absolute inset-0 rounded-full bg-brand/30 blur-xl" /><div className="relative w-20 h-20 rounded-full grid place-items-center glass"><Sparkles size={30} className="text-brand" /></div></div>
+      <div className="text-lg font-semibold">Your wallet is empty for now</div>
+      <div className="text-sm text-mute mt-1">Receive your first transfer and your assets will appear here.</div>
+      <div className="grid gap-2 mt-5">
+        <button onClick={() => open("receive")} className="py-3 rounded-2xl btn-grad font-medium">Receive assets</button>
+        <button onClick={() => go("markets")} className="py-3 rounded-2xl glass font-medium">Open market</button>
+        <button onClick={() => setAbout(true)} className="py-2 text-brand text-sm font-medium">About the wallet</button>
+      </div>
+      <Sheet open={about} onClose={() => setAbout(false)} title="About the wallet">
+        <div className="space-y-3 text-sm text-left">
+          <p>Every user has a separate virtual wallet.</p>
+          <p>Assets appear only from transfers, administrator credits, swaps or other official operations.</p>
+          <p>Nothing is granted automatically.</p>
+        </div>
+      </Sheet>
+    </motion.div>
+  );
+}
 
 export function Home({ me, pf, assets, txs, go, open, unseen }: any) {
   const [range, setRange] = useState("24H");
@@ -170,7 +204,7 @@ export function Home({ me, pf, assets, txs, go, open, unseen }: any) {
 
       <SectionTitle>Your assets</SectionTitle>
       <div className="space-y-2">
-        {!pf ? <Skeleton className="h-40" /> : pf.assets.map((a: any, i: number) => {
+        {!pf ? <Skeleton className="h-40" /> : pf.is_empty ? <EmptyWallet open={open} go={go} /> : pf.assets.filter((a: any) => Number(a.amount) > 0).map((a: any, i: number) => {
           const m = assets && assets.find((x: any) => x.symbol === a.symbol);
           return (
             <motion.div key={a.symbol} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }} whileTap={{ scale: 0.985 }}
@@ -258,7 +292,7 @@ export function WalletScreen({ pf, txs, assets, go, open }: any) {
           <div className="text-white/80 text-sm">Total virtual value</div>
           <div className="mt-2 text-[36px] leading-[1.1] font-semibold tracking-tight">{pf ? <AnimatedNumber value={Number(pf.total_value)} format={usd} /> : <Skeleton className="h-9 w-40" />}</div>
           <div className="mt-4 flex items-center justify-between gap-2">
-            <button onClick={() => pf && copyText(pf.wallet_id)} className="inline-flex items-center gap-1.5 text-xs font-mono px-2.5 py-1.5 rounded-full bg-white/15">ID {pf?.wallet_id}<Copy size={12} /></button>
+            <span className="inline-flex items-center gap-1 text-xs font-mono px-2.5 py-1 rounded-full bg-white/15">ID {pf?.wallet_id}{pf && <CopyBtn value={pf.wallet_id} className="!text-white/80" />}</span>
             <span className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-full bg-white/15"><span className="live-dot" />{pf?.wallet_status}</span>
           </div>
         </div>
@@ -266,14 +300,14 @@ export function WalletScreen({ pf, txs, assets, go, open }: any) {
       {pf?.wallet_status === "frozen" && <div className="mt-4"><ErrorBox msg="This wallet is frozen. Transfers are unavailable." /></div>}
       <SectionTitle>Assets</SectionTitle>
       <div className="space-y-2.5">
-        {!pf ? <Skeleton className="h-40" /> : pf.assets.map((a: any, i: number) => {
+        {!pf ? <Skeleton className="h-40" /> : pf.is_empty ? <EmptyWallet open={open} go={go} /> : pf.assets.map((a: any, i: number) => {
           const m = assets && assets.find((x: any) => x.symbol === a.symbol);
           const th = assetTheme(a.symbol);
           return (
             <motion.div key={a.symbol} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }} whileTap={{ scale: 0.985 }}
-              onClick={() => open({ asset: a.symbol })} className="glass rounded-[20px] p-3.5 flex items-center gap-3" style={{ borderLeft: `3px solid ${th.to}` }}>
+              onClick={() => open({ asset: a.symbol })} className="glass rounded-[20px] p-3.5 flex items-center gap-3" style={{ borderLeft: `3px solid ${th.to}`, opacity: Number(a.amount) === 0 ? 0.6 : 1 }}>
               <AssetIcon symbol={a.symbol} size={46} />
-              <div className="flex-1 min-w-0"><div className="font-semibold">{a.symbol}</div><div className="text-xs text-mute">Available {fmt(a.amount, 8)}</div></div>
+              <div className="flex-1 min-w-0"><div className="font-semibold inline-flex items-center gap-1">{a.symbol}<CopyBtn value={a.symbol} size={12} /></div><div className="text-xs text-mute">Available {fmt(a.amount, 8)}</div></div>
               <div className="text-right"><div className="font-semibold">{usd(a.value)}</div>{m && <Change v={m.change_24h} />}</div>
             </motion.div>
           );
@@ -287,7 +321,7 @@ export function WalletScreen({ pf, txs, assets, go, open }: any) {
   );
 }
 
-const FILTERS = [["", "All"], ["received", "Received"], ["sent", "Sent"], ["swap", "Swaps"], ["admin_credit", "Admin Adjustment"], ["issuance", "Token Issuance"]];
+const FILTERS = [["", "All"], ["received", "Received"], ["sent", "Sent"], ["swap", "Swaps"], ["credit", "Credits"], ["debit", "Debits"], ["adjustment", "Adjustments"]];
 export function Activity({ open }: any) {
   const [f, setF] = useState(""); const [q, setQ] = useState(""); const [order, setOrder] = useState("desc");
   const { d, err, reload } = useLoad<any[]>(`/transactions?type=${f}&q=${encodeURIComponent(q)}&order=${order}`);
@@ -311,10 +345,10 @@ export function Activity({ open }: any) {
 }
 
 const TICKET_ST: Record<string, string> = { open: "Open", in_progress: "In progress", closed: "Closed" };
-const Row = ({ l, v }: any) => <div className="flex justify-between py-2.5 border-b border-line/60 last:border-0 text-sm"><span className="text-mute">{l}</span><span className="font-medium text-right break-all ml-4">{v}</span></div>;
+const Row = ({ l, v, copy }: any) => <div className="flex justify-between items-center py-2.5 border-b border-line/60 last:border-0 text-sm"><span className="text-mute">{l}</span><span className="font-medium text-right break-all ml-4 inline-flex items-center gap-1">{v}{copy ? <CopyBtn value={String(copy)} /> : null}</span></div>;
 const Line = ({ icon, label, children }: any) => <div className="flex justify-between items-center py-2.5 border-b border-line/60 last:border-0"><span className="inline-flex items-center gap-2">{icon}{label}</span>{children}</div>;
 
-export function Profile({ me, theme, setTheme }: any) {
+export function Profile({ me, pf, theme, setTheme }: any) {
   const [prefs, setPrefs] = useState({ transfers: me?.notify_transfers ?? true, announcements: me?.notify_announcements ?? true });
   const [snd, setSnd] = useState<boolean>(soundOn());
   const [msg, setMsg] = useState(""); const [img, setImg] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [sent, setSent] = useState(false);
@@ -357,7 +391,8 @@ export function Profile({ me, theme, setTheme }: any) {
       <div className="text-2xl font-semibold">Profile</div>
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="glass rounded-[26px] p-5">
         <div className="flex items-center gap-3 mb-3"><Avatar me={me} size={56} /><div><div className="text-lg font-semibold">{me?.first_name}</div><div className="text-sm text-mute">{me?.username ? "@" + me.username : "—"}</div></div></div>
-        <Row l="Username" v={me?.username ? "@" + me.username : "—"} /><Row l="Telegram ID" v={me?.telegram_id} /><Row l="Internal ID" v={me?.id} />
+        <Row l="Username" v={me?.username ? "@" + me.username : "—"} copy={me?.username} /><Row l="Telegram ID" v={me?.telegram_id} copy={me?.telegram_id} />
+        <Row l="Internal ID" v={me?.id} copy={me?.id} /><Row l="Wallet ID" v={pf?.wallet_id || "—"} copy={pf?.wallet_id} /><Row l="Account status" v={me?.status} />
         <Row l="Registered" v={me && new Date(me.registered_at).toLocaleDateString()} /><Row l="Operations" v={me?.transactions} />
       </motion.div>
 
@@ -366,7 +401,7 @@ export function Profile({ me, theme, setTheme }: any) {
         <Line label="Dark theme"><Toggle on={theme === "dark"} onChange={() => setTheme(theme === "dark" ? "light" : "dark")} /></Line>
         <Line label="Language"><LangSwitch onChange={(l: string) => { api("/users/me/language", { method: "PUT", body: JSON.stringify({ language: l }) }).catch(() => {}); }} /></Line>
         <Line label="Transfer notifications"><Toggle on={prefs.transfers} onChange={() => savePrefs({ ...prefs, transfers: !prefs.transfers })} /></Line>
-        <Line label="Promotional notifications"><Toggle on={prefs.announcements} onChange={() => savePrefs({ ...prefs, announcements: !prefs.announcements })} /></Line>
+        <Line label="Market notifications"><Toggle on={prefs.announcements} onChange={() => savePrefs({ ...prefs, announcements: !prefs.announcements })} /></Line>
         <Line icon={<Volume2 size={16} className="text-brand" />} label="Sound effects"><Toggle on={snd} onChange={() => { const v = !snd; setSnd(v); setSound(v); if (v) play("ok"); }} /></Line>
         <Line icon={<ShieldCheck size={16} className="text-brand" />} label="Security"><button onClick={() => setSheet("security")} className="text-mute"><ChevronRight size={18} /></button></Line>
         <div className="text-xs text-mute mt-2">Critical system notices are always delivered.</div>
@@ -407,6 +442,13 @@ export function Profile({ me, theme, setTheme }: any) {
 
 export function AssetSheet({ symbol, pf, onClose, open }: any) {
   const [range, setRange] = useState("24H");
+  const [aTarget, setATarget] = useState(""); const [aDir, setADir] = useState("above"); const [aTick, setATick] = useState(0);
+  const alerts = useLoad<any[]>(symbol ? `/alerts?symbol=${symbol}` : "/config", [aTick]);
+  const addAlert = async () => {
+    try { await api("/alerts", { method: "POST", body: JSON.stringify({ symbol, target: aTarget, direction: aDir }) }); setATarget(""); setATick(aTick + 1); toast("Alert created", "ok"); play("ok"); }
+    catch (e: any) { toast(e.message, "err"); play("err"); }
+  };
+  const delAlert = async (id: string) => { try { await api(`/alerts/${id}`, { method: "DELETE" }); setATick(aTick + 1); } catch { /* ignore */ } };
   const a = useLoad<any>(symbol ? `/assets/${symbol}` : "/config");
   const h = useLoad<any[]>(symbol ? `/assets/${symbol}/history?range=${range}` : "/config");
   const txs = useLoad<any[]>(symbol ? `/transactions?q=${symbol}` : "/config");
@@ -436,6 +478,21 @@ export function AssetSheet({ symbol, pf, onClose, open }: any) {
             <button onClick={() => go("send")} className="py-3.5 rounded-2xl btn-grad font-medium">Send</button>
             <button onClick={() => go("receive")} className="py-3.5 rounded-2xl glass font-medium">Receive</button>
             <button onClick={() => go({ swap: symbol })} className="py-3.5 rounded-2xl glass font-medium">Swap</button>
+          </div>
+          <div className="glass rounded-[22px] p-4 space-y-3">
+            <div className="font-semibold">Price alerts</div>
+            <div className="flex gap-2">
+              {["above", "below"].map((d) => <button key={d} onClick={() => setADir(d)} className={`px-3.5 py-2 rounded-full text-sm font-medium chip ${aDir === d ? "chip-on" : ""}`}>{d === "above" ? "Above" : "Below"}</button>)}
+              <input inputMode="decimal" value={aTarget} onChange={(e) => setATarget(e.target.value.replace(",", "."))} placeholder="Target price" className="flex-1 min-w-0 px-3 py-2 rounded-xl glass outline-none focus:ring-2 focus:ring-brand/60" />
+            </div>
+            <button disabled={!(Number(aTarget) > 0)} onClick={addAlert} className="w-full py-2.5 rounded-2xl btn-grad font-medium">Add alert</button>
+            {Array.isArray(alerts.d) && alerts.d.length > 0 ? alerts.d.map((al: any) => (
+              <div key={al.id} className="flex items-center justify-between text-sm py-1.5 border-b border-line/60 last:border-0">
+                <span>{al.direction === "above" ? "Above" : "Below"} {al.target}</span>
+                <span className="inline-flex items-center gap-2">{al.active ? <button onClick={() => delAlert(al.id)} aria-label="Delete" className="text-mute"><X size={14} /></button> : <span className="text-[11px] text-ok">Triggered</span>}</span>
+              </div>
+            )) : <div className="text-xs text-mute">No alerts yet</div>}
+            <div className="text-[11px] text-mute">Alerts use demo prices.</div>
           </div>
           <div className="glass rounded-[22px] px-4 py-1">
             {Array.isArray(txs.d) && txs.d.length ? txs.d.map((t: any, i: number) => <TxRow key={t.id} t={t} i={i} onOpen={(x: any) => go({ tx: x })} />) : <Empty title={`No ${symbol} operations`} />}

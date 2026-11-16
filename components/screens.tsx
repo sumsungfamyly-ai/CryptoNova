@@ -5,7 +5,8 @@ import { QRCodeSVG } from "qrcode.react";
 import { api, fmt, tg, usd } from "../lib/api";
 import { play } from "../lib/sound";
 import { toast } from "../lib/toast";
-import { AssetIcon, Card, Sheet } from "./ui";
+import { copyToClipboard } from "../lib/clipboard";
+import { AssetIcon, Card, CopyBtn, Empty, Sheet, StatusBadge, SuccessMark } from "./ui";
 
 export function useLoad<T>(path: string, deps: any[] = []) {
   const [d, setD] = useState<T | null>(null); const [err, setErr] = useState(""); const [n, setN] = useState(0);
@@ -26,32 +27,91 @@ export function ReceiveSheet({ show, onClose, me, pf }: any) {
       <button onClick={share} className="py-3 rounded-2xl btn-grad font-medium flex items-center justify-center gap-2"><Share2 size={16} />Share</button></div></div></Sheet>);
 }
 
-export function SendSheet({ show, onClose, pf, onDone }: any) {
-  const [to, setTo] = useState(""); const [rec, setRec] = useState<any>(null); const [sym, setSym] = useState("NUSD"); const [amt, setAmt] = useState("");
-  const [step, setStep] = useState(0); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false); const [key, setKey] = useState("");
-  const cfg = useLoad<any>(show ? "/config" : "/portfolio"); const recents = useLoad<any[]>(show ? "/transactions/recipients" : "/config"); const bal = Number(pf?.assets.find((a: any) => a.symbol === sym)?.amount || 0);
-  useEffect(() => { if (show) { setStep(0); setTo(""); setRec(null); setAmt(""); setErr(""); setKey(crypto.randomUUID()); } }, [show]);
-  const fee = cfg.d?.fee_enabled ? (Number(amt || 0) * Number(cfg.d.fee_percent)) / 100 : 0;
-  const next = async () => { setErr(""); setBusy(true);
-    try { if (step === 0) { setRec(await api(`/users/lookup?q=${encodeURIComponent(to)}`)); setStep(1); }
-      else if (step === 1) { if (!(Number(amt) > 0)) throw new Error("Enter an amount"); if (Number(amt) + fee > bal) throw new Error("Insufficient balance"); setStep(2); }
-      else { await api("/transfers", { method: "POST", body: JSON.stringify({ recipient: rec.id, symbol: sym, amount: amt, idempotency_key: key }) }); tg()?.HapticFeedback?.notificationOccurred("success"); play("ok"); setStep(3); onDone(); } }
-    catch (e: any) { setErr(e.message === "recipient not found" ? "Recipient not found" : e.message); } finally { setBusy(false); } };
-  return (<Sheet open={show} onClose={onClose} title="Send"><div className="space-y-4">
-    {step === 0 && <><input autoFocus value={to} onChange={(e) => setTo(e.target.value)} placeholder="@username or internal ID" className="w-full p-4 rounded-2xl bg-card border border-line outline-none focus:border-brand" />
-      {Array.isArray(recents.d) && recents.d.length > 0 && <div><div className="text-xs text-mute mb-2">Recent</div><div className="flex gap-2 flex-wrap">{recents.d.map((r: any) => <button key={r.username} onClick={() => setTo("@" + r.username)} className="px-3 py-1.5 rounded-full bg-card border border-line text-sm">@{r.username}</button>)}</div></div>}</>}
-    {step === 1 && <><Card className="flex items-center gap-3"><div className="w-10 h-10 rounded-full btn-grad grid place-items-center">{(rec.username || "?")[0]}</div><div>@{rec.username || rec.id.slice(0, 8)}</div></Card>
-      <div className="flex gap-2 overflow-x-auto">{pf?.assets.map((a: any) => <button key={a.symbol} onClick={() => setSym(a.symbol)} className={`px-3 py-2 rounded-2xl border flex items-center gap-2 ${sym === a.symbol ? "border-brand bg-brand/10" : "bg-card border-line"}`}><AssetIcon symbol={a.symbol} size={22} />{a.symbol}</button>)}</div>
-      <input inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.replace(",", "."))} placeholder="0.00" className="w-full text-3xl font-semibold p-4 rounded-2xl bg-card border border-line outline-none focus:border-brand" />
-      <div className="flex justify-between text-sm text-mute"><span>Available {fmt(bal, 8)} {sym}</span><button className="text-brand" onClick={() => setAmt(String(bal))}>Max</button></div></>}
-    {step === 2 && <Card><div className="text-sm text-mute">You send</div><div className="text-3xl font-semibold">{amt} {sym}</div>
-      <div className="mt-3 space-y-1 text-sm"><div className="flex justify-between"><span className="text-mute">To</span><span>@{rec.username || rec.id.slice(0, 8)}</span></div>
-        <div className="flex justify-between"><span className="text-mute">Fee</span><span>{fee ? `${fee} ${sym}` : "None"}</span></div>
-        <div className="flex justify-between"><span className="text-mute">Total</span><span className="font-medium">{Number(amt) + fee} {sym}</span></div></div>
-      <div className="text-xs text-mute mt-3">Virtual transfer inside CryptoNOVA (DEMO). No real assets move.</div></Card>}
-    {step === 3 && <div className="text-center py-8"><div className="text-5xl mb-3">✓</div><div className="text-xl font-semibold">Sent</div><div className="text-mute text-sm mt-1">{amt} {sym} → @{rec.username}</div></div>}
-    {err && <div className="text-bad text-sm text-center">{err}</div>}
-    <button disabled={busy || (step === 0 && !to.trim())} onClick={step === 3 ? onClose : next} className="w-full py-3.5 rounded-2xl btn-grad font-medium disabled:opacity-50">{busy ? "…" : ["Continue", "Review", "Confirm transfer", "Done"][step]}</button></div></Sheet>);
+const SLine = ({ l, children, copy }: any) => (
+  <div className="flex justify-between items-center gap-4 py-2.5 border-b border-line/60 last:border-0 text-sm">
+    <span className="text-mute">{l}</span><span className="text-right break-all font-medium inline-flex items-center gap-1">{children}{copy ? <CopyBtn value={String(copy)} /> : null}</span>
+  </div>
+);
+const copyOne = async (v: string) => { if (await copyToClipboard(v)) { toast("Copied", "ok"); play("tap"); } else toast("Could not copy", "err"); };
+
+export function SendSheet({ show, onClose, pf, me, onDone, openTx, goWallet, onReceive }: any) {
+  const [to, setTo] = useState(""); const [rec, setRec] = useState<any>(null); const [sym, setSym] = useState(""); const [amt, setAmt] = useState("");
+  const [step, setStep] = useState(0); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false); const [key, setKey] = useState(""); const [done, setDone] = useState<any>(null);
+  const cfg = useLoad<any>(show ? "/config" : "/portfolio");
+  const recents = useLoad<any[]>(show ? "/transactions/recipients" : "/config");
+  const owned: any[] = ((pf && pf.assets) || []).filter((a: any) => Number(a.amount) > 0);
+  const cur = owned.find((a: any) => a.symbol === sym) || owned[0];
+  const symbol = cur ? cur.symbol : "";
+  const bal = Number(cur ? cur.amount : 0);
+  useEffect(() => { if (show) { setStep(0); setTo(""); setRec(null); setAmt(""); setErr(""); setDone(null); setKey(crypto.randomUUID()); } }, [show]);
+  const fee = cfg.d && cfg.d.fee_enabled ? (Number(amt || 0) * Number(cfg.d.fee_percent)) / 100 : 0;
+  const total = Number(amt || 0) + fee;
+  const recName = rec ? (rec.username ? "@" + rec.username : rec.id.slice(0, 8)) : "";
+  const next = async () => {
+    setErr(""); setBusy(true);
+    try {
+      if (step === 0) { setRec(await api(`/users/lookup?q=${encodeURIComponent(to)}`)); setStep(1); }
+      else if (step === 1) {
+        if (!symbol) throw new Error("Insufficient balance");
+        if (!(Number(amt) > 0)) throw new Error("Enter an amount");
+        if (total > bal) throw new Error("Insufficient balance");
+        setStep(2);
+      } else {
+        const r = await api("/transfers", { method: "POST", body: JSON.stringify({ recipient: rec.id, symbol, amount: amt, idempotency_key: key }) });
+        setDone(r); tg()?.HapticFeedback?.notificationOccurred("success"); play("ok"); setStep(3); onDone();
+      }
+    } catch (e: any) { setErr(e.message === "recipient not found" ? "Recipient not found" : e.message); play("err"); } finally { setBusy(false); }
+  };
+  const viewTx = () => { if (openTx && done) openTx({ id: done.id, type: "sent", direction: "sent", symbol: done.symbol, amount: done.amount, fee: done.fee, from: me && me.username, to: done.recipient, status: done.status, created_at: done.created_at }); };
+  const details = done ? `CryptoNOVA (DEMO)\nTransfer: ${done.amount} ${done.symbol} -> @${done.recipient}\n${new Date(done.created_at).toLocaleString()}\nID: ${done.id}\nStatus: ${done.status}` : "";
+  return (
+    <Sheet open={show} onClose={onClose} title="Send"><div className="space-y-4">
+      {step === 0 && <>
+        <input autoFocus value={to} onChange={(e) => setTo(e.target.value)} placeholder="@username or internal ID" className="w-full p-4 rounded-2xl glass outline-none focus:ring-2 focus:ring-brand/60" />
+        {Array.isArray(recents.d) && recents.d.length > 0 && <div><div className="text-xs text-mute mb-2">Recent</div><div className="flex gap-2 flex-wrap">{recents.d.map((r: any) => <button key={r.username} onClick={() => setTo("@" + r.username)} className="px-3 py-1.5 rounded-full chip text-sm">@{r.username}</button>)}</div></div>}
+      </>}
+      {step === 1 && (owned.length === 0 ? (
+        <div><Empty title="Nothing to send yet" hint="You have no assets yet. Receive your first transfer to start sending." />
+          {onReceive && <button onClick={() => { onClose(); onReceive(); }} className="w-full py-3 rounded-2xl btn-grad font-medium">Receive assets</button>}</div>
+      ) : <>
+        <Card className="flex items-center gap-3"><div className="w-10 h-10 rounded-full btn-grad grid place-items-center">{(rec.username || "?")[0]}</div><div className="flex-1">{recName}</div></Card>
+        <div className="flex gap-2 overflow-x-auto no-scrollbar">{owned.map((a: any) => <button key={a.symbol} onClick={() => setSym(a.symbol)} className={`px-3 py-2 rounded-2xl chip flex items-center gap-2 ${symbol === a.symbol ? "chip-on" : ""}`}><AssetIcon symbol={a.symbol} size={22} />{a.symbol}</button>)}</div>
+        <input inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.replace(",", "."))} placeholder="0.00" className="w-full text-3xl font-semibold p-4 rounded-2xl glass outline-none focus:ring-2 focus:ring-brand/60" />
+        <div className="flex justify-between text-sm text-mute"><span>Available {fmt(bal, 8)} {symbol}</span><button className="text-brand" onClick={() => setAmt(String(bal))}>Max</button></div>
+      </>)}
+      {step === 2 && <>
+        <div className="text-xs text-mute">Check the details before you confirm.</div>
+        <Card className="!py-1">
+          <SLine l="Recipient" copy={recName}>{recName}</SLine>
+          <SLine l="Asset">{symbol}</SLine>
+          <SLine l="Amount" copy={amt}>{amt} {symbol}</SLine>
+          <SLine l="Fee">{fee ? `${fee} ${symbol}` : "None"}</SLine>
+          <SLine l="Total to be debited">{total} {symbol}</SLine>
+        </Card>
+        <div className="text-xs text-mute">Virtual transfer inside CryptoNOVA (DEMO). No real assets move.</div>
+      </>}
+      {step === 3 && done && (
+        <div className="space-y-4">
+          <div className="text-center"><SuccessMark /><div className="mt-3 text-xl font-semibold">Transfer successful!</div></div>
+          <Card className="!py-1">
+            <SLine l="Sent" copy={done.amount}>{fmt(done.amount, 8)} {done.symbol}</SLine>
+            <SLine l="Recipient" copy={done.recipient}>@{done.recipient}</SLine>
+            <SLine l="Date and time">{new Date(done.created_at).toLocaleString()}</SLine>
+            <SLine l="Transaction ID" copy={done.id}><span className="font-mono text-xs">{done.id.slice(0, 18)}…</span></SLine>
+            <SLine l="Status"><StatusBadge status={done.status} /></SLine>
+          </Card>
+          <div className="grid grid-cols-2 gap-2">
+            <button onClick={viewTx} className="py-3 rounded-2xl btn-grad font-medium">View transaction</button>
+            <button onClick={() => copyOne(done.id)} className="py-3 rounded-2xl glass font-medium">Copy ID</button>
+          </div>
+          <button onClick={() => copyOne(details)} className="w-full py-2.5 rounded-2xl glass text-sm font-medium">Copy details</button>
+          <button onClick={() => { onClose(); if (goWallet) goWallet(); }} className="w-full py-3 rounded-2xl glass font-medium">Back to wallet</button>
+        </div>
+      )}
+      {err && <div className="text-bad text-sm text-center">{err}</div>}
+      {step < 3 && <button disabled={busy || (step === 0 && !to.trim()) || (step === 1 && !symbol)} onClick={next} className="w-full py-3.5 rounded-2xl btn-grad font-medium disabled:opacity-50">{busy ? "…" : ["Continue", "Review", "Confirm transfer"][step]}</button>}
+    </div></Sheet>
+  );
 }
 
 export function SwapSheet({ show, onClose, pf, assets, preset, onDone }: any) {

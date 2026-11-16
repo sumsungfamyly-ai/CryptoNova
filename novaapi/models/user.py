@@ -17,6 +17,7 @@ class User(Base, IdMixin, TimestampMixin):
     status: Mapped[str] = mapped_column(String(16), default="active", server_default="active", nullable=False)
     is_system: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     admin_note: Mapped[str | None] = mapped_column(Text)
+    referred_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), index=True)
     wallet: Mapped["Wallet"] = relationship(back_populates="user", uselist=False)
 
 

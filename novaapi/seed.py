@@ -71,7 +71,7 @@ async def main() -> None:
                     "transfer_max_amount": {"value": str(settings.transfer_max_amount)},
                     "daily_limit": {"value": str(settings.daily_transfer_limit)},
                     "swap_fee": {"percent": str(settings.swap_fee_percent)},
-                    "starting_balances": {k: str(v) for k, v in settings.parsed_starting_balances().items()}}
+                    "referral_reward": {"symbol": "NOVA", "amount": "0"}}
         for k, v in defaults.items():
             if not (await s.execute(select(Setting).where(Setting.key == k))).scalar_one_or_none():
                 s.add(Setting(key=k, value=v))

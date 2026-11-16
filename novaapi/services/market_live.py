@@ -5,7 +5,8 @@ from decimal import Decimal
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from novaapi.core.config import settings
-from novaapi.models import Asset, AssetPrice, Setting
+from novaapi.models import Asset, AssetPrice, PriceAlert, Setting
+from novaapi.services import notifier, notify
 from novaapi.services.pricesim import backfill, next_price
 
 rng = random.Random()
@@ -47,7 +48,15 @@ async def catch_up(s: AsyncSession) -> int:
             ts = now - tick * (n - 1 - i)
             s.add(AssetPrice(asset_id=a.id, price=p, created_at=ts, updated_at=ts))
         a.virtual_price = p
+        for al in (await s.execute(select(PriceAlert).where(PriceAlert.asset_id == a.id, PriceAlert.is_active))).scalars():
+            if (al.direction == "above" and p >= al.target) or (al.direction == "below" and p <= al.target):
+                al.is_active, al.triggered_at = False, now
+                await notify.enqueue(s, al.user_id, "price_alert", {"symbol": a.symbol, "price": str(p), "target": str(al.target), "direction": al.direction}, f"price_alert:{al.id}")
     await s.commit()
+    try:
+        await notifier.deliver(s, limit=20)
+    except Exception:
+        pass
     return n
 
 

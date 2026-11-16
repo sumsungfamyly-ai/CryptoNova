@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from novaapi.api.admin_deps import COOKIE, Ctx, audit, client_ip, csrf_for, current_admin, require
 from novaapi.api.deps import get_session
 from novaapi.core.config import settings
-from novaapi.models import (Admin, AdminLog, AdminRole, AdminSession, Asset, Balance, Notification, Setting, SupportTicket, TokenIssuance,
+from novaapi.models import (Admin, AdminLog, AdminRole, AdminSession, Asset, Balance, LedgerEntry, Notification, Setting, SupportTicket, TokenIssuance,
                         Transaction, User, Wallet)
 from novaapi.security.passwords import hash_password, new_totp_secret, verify_password, verify_totp
 from novaapi.security.ratelimit import RateLimited, can_manage, limiter
@@ -310,7 +310,13 @@ async def adjust(wid: uuid.UUID, b: Adjust, ctx: Ctx = Depends(require("wallets.
         else:
             tx = await wsvc.burn(s, w.id, a, b.amount, b.reason, ctx.admin.id)
         await audit(s, ctx, f"wallet_{b.direction}", "wallet", w.id, None, {"symbol": a.symbol, "amount": str(b.amount), "tx": str(tx.id)}, b.reason)
+        await notify.enqueue(s, w.user_id, "balance_adjusted", {"direction": b.direction, "amount": str(b.amount), "symbol": a.symbol, "reason": b.reason},
+                             f"balance_adjusted:{tx.id}", critical=True)  # never silent: the owner of the wallet is always told
         await s.commit()
+        try:
+            await notifier.deliver(s, limit=5, user_ids=[w.user_id])
+        except Exception:
+            pass
     except ledger.InsufficientFunds:
         await s.rollback(); raise HTTPException(400, "insufficient balance")
     except IntegrityError:
@@ -378,6 +384,8 @@ async def create_asset(b: NewAsset, ctx: Ctx = Depends(require("assets.manage"))
 
 
 class EditAsset(Reasoned):
+    symbol: str | None = Field(default=None, pattern="^[A-Z0-9]{2,12}$")
+    category: str | None = Field(default=None, pattern="^(popular|stable|nova)$")
     name: str | None = None
     description: str | None = None
     icon: str | None = None
@@ -395,7 +403,11 @@ async def edit_asset(symbol: str, b: EditAsset, ctx: Ctx = Depends(require("asse
     prev = a_out(a)
     if b.max_supply is not None and b.max_supply < a.total_supply:
         raise HTTPException(400, "max supply below current supply")
-    for f in ("name", "description", "icon", "max_supply", "is_active"):
+    if b.symbol and b.symbol != a.symbol:
+        if (await s.execute(select(Asset).where(Asset.symbol == b.symbol))).scalar_one_or_none():
+            raise HTTPException(409, "symbol already exists")
+        a.symbol = b.symbol  # balances reference the asset id, so renaming a ticker never touches anyone's holdings
+    for f in ("name", "category", "description", "icon", "max_supply", "is_active"):
         v = getattr(b, f)
         if v is not None:
             setattr(a, f, v)
@@ -540,7 +552,7 @@ async def logs(action: str = "", limit: int = 100, offset: int = 0, ctx: Ctx = D
              "new": l.new_value, "reason": l.reason, "ip": l.ip_address, "at": l.created_at.isoformat()} for l, em in rows]
 
 
-ALLOWED_SETTINGS = {"transfer_fee", "transfer_max_amount", "daily_limit", "swap_fee", "simulator_mode"}
+ALLOWED_SETTINGS = {"transfer_fee", "transfer_max_amount", "daily_limit", "swap_fee", "simulator_mode", "referral_reward"}
 
 
 @router.get("/settings")
@@ -654,3 +666,88 @@ async def support_set(tid: uuid.UUID, b: TicketStatus, ctx: Ctx = Depends(requir
     await audit(s, ctx, "support_status", "ticket", t.id, {"status": prev}, {"status": b.status}, "status changed")
     await s.commit()
     return {"ok": True}
+
+
+# ---------------- audit: starting grants (legacy data) and ledger integrity ----------------
+@router.get("/audit/starting-grants")
+async def grants_audit(ctx: Ctx = Depends(require("wallets.view")), s: AsyncSession = Depends(get_session)):
+    """Read-only report of automatic starting grants made before they were removed. Nothing is changed here."""
+    summary = (await s.execute(select(Asset.symbol, func.count(distinct(Transaction.to_wallet_id)), func.count(), func.coalesce(func.sum(Transaction.amount), 0))
+                               .join(Asset, Asset.id == Transaction.asset_id).where(Transaction.type == "initial_grant")
+                               .group_by(Asset.symbol).order_by(Asset.symbol))).all()
+    reversed_n = (await s.execute(select(func.count()).select_from(Transaction).where(Transaction.idempotency_key.like("reverse_grant:%")))).scalar_one()
+    wallets = (await s.execute(select(User.username, Wallet.id, Wallet.public_id).join(Wallet, Wallet.user_id == User.id)
+                               .where(Wallet.id.in_(select(Transaction.to_wallet_id).where(Transaction.type == "initial_grant")), User.is_system.is_(False))
+                               .order_by(User.created_at).limit(200))).all()
+    users = []
+    for un, wid, pub in wallets:
+        granted = (await s.execute(select(func.coalesce(func.sum(Transaction.amount * Asset.virtual_price), 0)).select_from(Transaction)
+                                   .join(Asset, Asset.id == Transaction.asset_id).where(Transaction.type == "initial_grant", Transaction.to_wallet_id == wid))).scalar_one()
+        now_value = (await s.execute(select(func.coalesce(func.sum(Balance.amount * Asset.virtual_price), 0)).select_from(Balance)
+                                     .join(Asset, Asset.id == Balance.asset_id).where(Balance.wallet_id == wid))).scalar_one()
+        other = (await s.execute(select(func.count()).select_from(Transaction).where(
+            or_(Transaction.from_wallet_id == wid, Transaction.to_wallet_id == wid), Transaction.type != "initial_grant",
+            or_(Transaction.idempotency_key.is_(None), ~Transaction.idempotency_key.like("reverse_grant:%"))))).scalar_one()
+        users.append({"username": un, "wallet": pub, "granted_value": str(granted), "current_value": str(now_value), "other_activity": other > 0})
+    return {"summary": [{"symbol": sy, "wallets": w_, "grants": g, "total": str(tot)} for sy, w_, g, tot in summary], "reversed": reversed_n, "users": users}
+
+
+class ReverseGrants(Reasoned):
+    scope: str = Field(default="untouched", pattern="^(untouched|all)$")
+    after: uuid.UUID | None = None
+    limit: int = Field(default=100, ge=1, le=300)
+
+
+@router.post("/audit/reverse-starting-grants")
+async def reverse_grants(b: ReverseGrants, ctx: Ctx = Depends(require("wallets.adjust")), s: AsyncSession = Depends(get_session)):
+    """Explicit, confirmed, audited reversal of legacy starting grants. History is never rewritten: every reversal is a NEW admin_debit
+    transaction (never below the current balance), the user is notified, and each grant can be reversed at most once."""
+    need_confirm(b)
+    st = select(Transaction).where(Transaction.type == "initial_grant")
+    if b.after:
+        st = st.where(Transaction.id > b.after)
+    grants = (await s.execute(st.order_by(Transaction.id).limit(b.limit))).scalars().all()
+    done = skipped = 0
+    for g in grants:
+        key = f"reverse_grant:{g.id}"
+        if (await s.execute(select(Transaction.id).where(Transaction.idempotency_key == key))).first():
+            skipped += 1; continue
+        if b.scope == "untouched":
+            other = (await s.execute(select(func.count()).select_from(Transaction).where(
+                or_(Transaction.from_wallet_id == g.to_wallet_id, Transaction.to_wallet_id == g.to_wallet_id), Transaction.type != "initial_grant",
+                or_(Transaction.idempotency_key.is_(None), ~Transaction.idempotency_key.like("reverse_grant:%"))))).scalar_one()
+            if other:
+                skipped += 1; continue
+        bal = (await s.execute(select(Balance.amount).where(Balance.wallet_id == g.to_wallet_id, Balance.asset_id == g.asset_id).with_for_update())).scalar_one_or_none() or Decimal(0)
+        amt = min(g.amount, bal)
+        if amt <= 0:
+            skipped += 1; continue
+        a = (await s.execute(select(Asset).where(Asset.id == g.asset_id))).scalar_one()
+        await wsvc.burn(s, g.to_wallet_id, a, amt, f"Reversal of starting grant {g.id}", ctx.admin.id, key=key)
+        uid = (await s.execute(select(Wallet.user_id).where(Wallet.id == g.to_wallet_id))).scalar_one()
+        await notify.enqueue(s, uid, "balance_adjusted", {"direction": "debit", "amount": str(amt), "symbol": a.symbol, "reason": "starting grant reversal"},
+                             f"balance_adjusted:{key}", critical=True)
+        done += 1
+    nxt = str(grants[-1].id) if len(grants) == b.limit else None
+    await audit(s, ctx, "starting_grants_reversed", "transaction", None, None, {"reversed": done, "skipped": skipped, "scope": b.scope}, b.reason)
+    await s.commit()
+    return {"reversed": done, "skipped": skipped, "next": nxt}
+
+
+@router.get("/audit/integrity")
+async def integrity(ctx: Ctx = Depends(require("logs.view")), s: AsyncSession = Depends(get_session)):
+    """Balance == sum of ledger movements; every transaction balanced; no negative balances; no completed transaction without entries."""
+    ls = (select(LedgerEntry.wallet_id.label("w"), LedgerEntry.asset_id.label("a"), func.sum(LedgerEntry.amount).label("sm"))
+          .group_by(LedgerEntry.wallet_id, LedgerEntry.asset_id).subquery())
+    bad = (await s.execute(select(Wallet.public_id, Asset.symbol, Balance.amount, func.coalesce(ls.c.sm, 0)).select_from(Balance)
+                           .join(Wallet, Wallet.id == Balance.wallet_id).join(Asset, Asset.id == Balance.asset_id)
+                           .outerjoin(ls, and_(ls.c.w == Balance.wallet_id, ls.c.a == Balance.asset_id))
+                           .where(Balance.amount != func.coalesce(ls.c.sm, 0)).limit(20))).all()
+    unbalanced = (await s.execute(select(func.count()).select_from(select(LedgerEntry.transaction_id, LedgerEntry.asset_id)
+                                  .group_by(LedgerEntry.transaction_id, LedgerEntry.asset_id).having(func.sum(LedgerEntry.amount) != 0).subquery()))).scalar_one()
+    negative = (await s.execute(select(func.count()).select_from(Balance).where(Balance.amount < 0, Balance.allow_negative.is_(False)))).scalar_one()
+    orphans = (await s.execute(select(func.count()).select_from(Transaction).where(
+        Transaction.status == "completed", ~select(LedgerEntry.id).where(LedgerEntry.transaction_id == Transaction.id).exists()))).scalar_one()
+    return {"ok": not bad and unbalanced == 0 and negative == 0 and orphans == 0, "balance_mismatches": [
+        {"wallet": w_, "symbol": sy, "balance": str(bl), "ledger": str(lg)} for w_, sy, bl, lg in bad],
+        "unbalanced_transactions": unbalanced, "negative_balances": negative, "transactions_without_entries": orphans}

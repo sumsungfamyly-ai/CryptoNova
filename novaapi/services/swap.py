@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from novaapi.models import Asset, Transaction, User, Wallet
-from novaapi.services import ledger
+from novaapi.services import ledger, notifier, notify
 from novaapi.services.settings import swap_cfg
 from novaapi.services.swapmath import compute_quote
 from novaapi.services.wallet import burn, mint
@@ -61,6 +61,7 @@ async def execute(s: AsyncSession, user: User, sym_from: str, sym_to: str, amoun
         await burn(s, w.id, a, amount_in, f"swap {a.symbol}->{b.symbol}", tx_type="swap_out", key=out_key)
         t_in = await mint(s, w.id, b, amount_out, "swap_in", f"swap {a.symbol}->{b.symbol}", key=in_key)
         t_in.fee = fee
+        await notify.enqueue(s, user.id, "swap_done", {"from": a.symbol, "to": b.symbol, "amount_in": str(amount_in), "amount_out": str(amount_out)}, f"swap_done:{t_in.id}")
         await s.commit()
     except ledger.InsufficientFunds:
         await s.rollback(); raise SwapError("insufficient_funds", "Insufficient balance")
@@ -70,4 +71,8 @@ async def execute(s: AsyncSession, user: User, sym_from: str, sym_to: str, amoun
         if not prev:
             raise SwapError("supply_limit", "Operation violates supply limits")
         return {"id": str(prev.id), "status": prev.status, "amount_in": str(amount_in), "amount_out": str(prev.amount), "fee": str(prev.fee)}
+    try:
+        await notifier.deliver(s, limit=5, user_ids=[user.id])
+    except Exception:
+        pass  # delivery must never fail a completed swap
     return {"id": str(t_in.id), "status": "completed", "amount_in": str(amount_in), "amount_out": str(amount_out), "fee": str(fee)}

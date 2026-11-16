@@ -32,10 +32,7 @@ class Settings(BaseSettings):
     transfer_max_amount: Decimal = Decimal("1000000")
     daily_transfer_limit: Decimal = Decimal("1000000")  # virtual value per user per UTC day
     swap_fee_percent: Decimal = Decimal("0.5")
-    starting_balances: str = "NUSD:1000,NBTC:0.05,NETH:0.5,NOVA:100,NGOLD:1"
 
-    def parsed_starting_balances(self) -> dict[str, Decimal]:
-        return {k: Decimal(v) for k, v in (p.split(":") for p in self.starting_balances.split(",") if p)}
 
 
 settings = Settings()

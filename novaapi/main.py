@@ -21,7 +21,7 @@ HINTS = {
 }
 app = FastAPI(title="CryptoNOVA API", version="1.0.0", description="Educational simulator. All assets are virtual (DEMO).")
 app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in settings.cors_origins.split(",")],
-                   allow_methods=["GET", "POST", "PUT"], allow_headers=["Authorization", "Content-Type"])
+                   allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Authorization", "Content-Type"])
 
 
 @app.middleware("http")

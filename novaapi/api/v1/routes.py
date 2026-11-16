@@ -8,7 +8,8 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from novaapi.api.deps import current_user, get_session, internal_only, refresh_prices
 from novaapi.core.config import settings
-from novaapi.models import Asset, Notification, SupportTicket, Transaction, User, Wallet, NotificationPreference, Watchlist
+from novaapi.models import Asset, Notification, SupportTicket, Transaction, User, Wallet, NotificationPreference, PriceAlert, Watchlist
+from novaapi.security.ratelimit import RateLimited, limiter
 from novaapi.security.telegram import InitDataError, validate_init_data
 from novaapi.security.tokens import create_token
 from novaapi.services import transfer as tsvc
@@ -137,6 +138,12 @@ async def transactions(type: str | None = None, q: str | None = None, order: str
         st = st.where(or_(Transaction.type != "transfer", Transaction.to_wallet_id == w.id), Transaction.to_wallet_id == w.id)
     elif type == "swap":
         st = st.where(Transaction.type.in_(["swap_in", "swap_out"]))
+    elif type == "credit":
+        st = st.where(Transaction.type.in_(["admin_credit", "issuance", "initial_grant"]), Transaction.to_wallet_id == w.id)
+    elif type == "debit":
+        st = st.where(Transaction.type == "admin_debit", Transaction.from_wallet_id == w.id)
+    elif type == "adjustment":
+        st = st.where(Transaction.type.in_(["admin_credit", "admin_debit"]))
     elif type in ("admin_credit", "admin_debit"):
         st = st.where(Transaction.type == type)
     elif type == "issuance":
@@ -153,10 +160,18 @@ async def transactions(type: str | None = None, q: str | None = None, order: str
 @router.post("/transfers")
 async def make_transfer(body: TransferIn, u: User = Depends(current_user), s: AsyncSession = Depends(get_session)):
     try:
+        limiter.hit(f"tx:{u.id}", 20, 60)  # at most 20 money operations per minute per user
+    except RateLimited:
+        raise HTTPException(429, {"code": "rate_limited", "message": "Too many requests, please wait a moment"})
+    try:
         tx = await tsvc.send(s, u, body.recipient, body.symbol, body.amount, f"{u.id}:{body.idempotency_key}")
     except tsvc.TransferError as e:
         raise HTTPException(400, {"code": e.code, "message": e.message})
-    return {"id": str(tx.id), "status": tx.status, "amount": str(tx.amount), "fee": str(tx.fee)}
+    sym, rcpt = (await s.execute(select(Asset.symbol, User.username).select_from(Transaction).join(Asset, Asset.id == Transaction.asset_id)
+                                 .join(Wallet, Wallet.id == Transaction.to_wallet_id).join(User, User.id == Wallet.user_id)
+                                 .where(Transaction.id == tx.id))).one()
+    return {"id": str(tx.id), "status": tx.status, "amount": str(tx.amount), "fee": str(tx.fee), "symbol": sym, "recipient": rcpt,
+            "created_at": tx.created_at.isoformat()}
 
 
 class PrefIn(BaseModel):
@@ -243,6 +258,10 @@ async def swap_quote(from_symbol: str, to_symbol: str, amount: Decimal = Query(g
 @router.post("/swap", dependencies=[Depends(refresh_prices)])
 async def do_swap(b: SwapIn, u: User = Depends(current_user), s: AsyncSession = Depends(get_session)):
     try:
+        limiter.hit(f"tx:{u.id}", 20, 60)
+    except RateLimited:
+        raise HTTPException(429, {"code": "rate_limited", "message": "Too many requests, please wait a moment"})
+    try:
         return await swapsvc.execute(s, u, b.from_symbol, b.to_symbol, b.amount, b.min_receive, f"{u.id}:{b.idempotency_key}")
     except swapsvc.SwapError as e:
         raise HTTPException(409 if e.code == "price_changed" else 400, {"code": e.code, "message": e.message})
@@ -274,6 +293,42 @@ async def recipients(u: User = Depends(current_user), s: AsyncSession = Depends(
                             .join(User, User.id == Wallet.user_id).where(Transaction.type == "transfer", Transaction.from_wallet_id == w.id, User.username.is_not(None))
                             .group_by(User.username).order_by(last.desc()).limit(6))).all()
     return [{"username": un} for un, _ in rows]
+
+
+class AlertIn(BaseModel):
+    symbol: str = Field(min_length=1, max_length=12)
+    target: Decimal = Field(gt=0, max_digits=38, decimal_places=18)
+    direction: str = Field(pattern="^(above|below)$")
+
+
+@router.post("/alerts")
+async def create_alert(b: AlertIn, u: User = Depends(current_user), s: AsyncSession = Depends(get_session)):
+    a = (await s.execute(select(Asset).where(Asset.symbol == b.symbol.upper(), Asset.is_active))).scalar_one_or_none()
+    if not a:
+        raise HTTPException(404, "asset not found")
+    active = (await s.execute(select(func.count()).select_from(PriceAlert).where(PriceAlert.user_id == u.id, PriceAlert.is_active))).scalar_one()
+    if active >= 20:
+        raise HTTPException(400, "too many active alerts")
+    al = PriceAlert(user_id=u.id, asset_id=a.id, target=b.target, direction=b.direction)
+    s.add(al); await s.commit()
+    return {"id": str(al.id), "symbol": a.symbol, "target": str(al.target), "direction": al.direction, "active": True}
+
+
+@router.get("/alerts")
+async def my_alerts(symbol: str | None = None, u: User = Depends(current_user), s: AsyncSession = Depends(get_session)):
+    st = select(PriceAlert, Asset.symbol).join(Asset, Asset.id == PriceAlert.asset_id).where(PriceAlert.user_id == u.id)
+    if symbol:
+        st = st.where(Asset.symbol == symbol.upper())
+    rows = (await s.execute(st.order_by(PriceAlert.created_at.desc()).limit(30))).all()
+    return [{"id": str(al.id), "symbol": sym, "target": str(al.target), "direction": al.direction, "active": al.is_active,
+             "triggered_at": al.triggered_at.isoformat() if al.triggered_at else None} for al, sym in rows]
+
+
+@router.delete("/alerts/{aid}")
+async def delete_alert(aid: uuid.UUID, u: User = Depends(current_user), s: AsyncSession = Depends(get_session)):
+    await s.execute(delete(PriceAlert).where(PriceAlert.id == aid, PriceAlert.user_id == u.id))
+    await s.commit()
+    return {"ok": True}
 
 
 # ---------- internal API for the bot (shared secret) ----------

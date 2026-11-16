@@ -14,7 +14,8 @@ const TABS: [string, string, any][] = [["home", "Home", HomeIcon], ["markets", "
 type Theme = "light" | "dark";
 
 export default function App() {
-  const [ready, setReady] = useState(false); const [fatal, setFatal] = useState(""); const [tab, setTab] = useState("home");
+  const [ready, setReady] = useState(false); const [fatal, setFatal] = useState("");
+  const [tab, setTab] = useState<string>(() => { try { const p = new URLSearchParams(window.location.search).get("tab"); return p && TABS.some((x) => x[0] === p) ? p : "home"; } catch { return "home"; } });
   const [sheet, setSheet] = useState<any>(null); const [me, setMe] = useState<any>(null);
   const [pf, setPf] = useState<any>(null); const [txs, setTxs] = useState<any[] | null>(null); const [assets, setAssets] = useState<any[] | null>(null);
   const [notifs, setNotifs] = useState<any[]>([]); const [seen, setSeen] = useState(0);
@@ -67,7 +68,7 @@ export default function App() {
           {tab === "markets" && <Markets open={open} />}
           {tab === "wallet" && <WalletScreen pf={pf} txs={txs} assets={assets} go={setTab} open={open} />}
           {tab === "activity" && <Activity open={open} />}
-          {tab === "profile" && <Profile me={me} theme={theme} setTheme={changeTheme} />}
+          {tab === "profile" && <Profile me={me} pf={pf} theme={theme} setTheme={changeTheme} />}
         </motion.div>
       </AnimatePresence>
 
@@ -83,7 +84,7 @@ export default function App() {
         </div>
       </nav>
 
-      <SendSheet show={sheet === "send"} onClose={() => setSheet(null)} pf={pf} onDone={reload} />
+      <SendSheet show={sheet === "send"} onClose={() => setSheet(null)} pf={pf} me={me} onDone={reload} openTx={(x: any) => setSheet({ tx: x })} goWallet={() => setTab("wallet")} onReceive={() => setSheet("receive")} />
       <ReceiveSheet show={sheet === "receive"} onClose={() => setSheet(null)} me={me} pf={pf} />
       <SwapSheet show={sheet === "swap" || !!(sheet && sheet.swap)} preset={sheet && sheet.swap} onClose={() => setSheet(null)} pf={pf} assets={assets} onDone={reload} />
       <AssetSheet symbol={sheet && sheet.asset} pf={pf} onClose={() => setSheet(null)} open={open} />
