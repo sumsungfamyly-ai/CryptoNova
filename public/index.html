@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="color-scheme" content="dark light">
+  <title>ColdShop</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="/theme.js"></script>
+</head>
+<body>
+  <div id="splash" aria-hidden="true">
+    <div class="sp-scene">
+      <div class="sp-card">
+        <img class="sp-l sp-bg" src="/loader-bg.webp" alt="" draggable="false">
+        <div class="sp-sheen"></div>
+        <img class="sp-l sp-logo" src="/loader-logo.webp" alt="" draggable="false">
+        <img class="sp-l sp-word" src="/loader-word.webp" alt="" draggable="false">
+        <div class="sp-load"><span class="sp-ring"></span><span class="sp-txt">Загрузка…</span></div>
+      </div>
+    </div>
+  </div>
+  <div id="frost" aria-hidden="true">
+    <svg viewBox="0 0 400 140" preserveAspectRatio="xMidYMin slice">
+      <defs><g id="sf" stroke="#e8f5ff" stroke-width="1.4" stroke-linecap="round" fill="none">
+        <path d="M0 -24V24M-20.8 -12L20.8 12M-20.8 12L20.8 -12"/>
+        <path d="M0 -15l-5 -5M0 -15l5 -5M0 15l-5 5M0 15l5 5M-13 -7.5l-1 -7M-13 -7.5l-7 1M13 7.5l1 7M13 7.5l7 -1M-13 7.5l-7 -1M-13 7.5l-1 7M13 -7.5l7 1M13 -7.5l1 -7"/>
+      </g></defs>
+      <use href="#sf" transform="translate(30 26) scale(1.5)" opacity=".55" class="tw a"/>
+      <use href="#sf" transform="translate(372 22) scale(1.9)" opacity=".5" class="tw b"/>
+      <use href="#sf" transform="translate(112 12) scale(.7) rotate(15)" opacity=".4" class="tw c"/>
+      <use href="#sf" transform="translate(290 10) scale(.6) rotate(30)" opacity=".35" class="tw a"/>
+      <use href="#sf" transform="translate(342 78) scale(.8)" opacity=".28" class="tw b"/>
+      <use href="#sf" transform="translate(58 92) scale(.65) rotate(10)" opacity=".26" class="tw c"/>
+    </svg>
+  </div>
+  <div id="promo" hidden></div>
+  <div id="ann"></div>
+  <canvas id="snow" hidden></canvas>
+  <main id="view"></main>
+  <nav id="nav" class="nav" aria-label="Навигация"></nav>
+  <div id="sheet" class="overlay" hidden></div>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="/icons.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
