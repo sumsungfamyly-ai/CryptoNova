@@ -9,7 +9,7 @@ export default function LangSwitch({ onChange, className = "" }: { onChange?: (l
   return (
     <div className={`inline-flex rounded-xl border border-line bg-card p-0.5 text-xs font-medium ${className}`}>
       {(["ru", "en"] as Lang[]).map((x) => (
-        <button key={x} onClick={() => pick(x)} className={`px-2.5 py-1 rounded-lg ${l === x ? "bg-brand text-white" : "text-mute"}`}>{x.toUpperCase()}</button>
+        <button key={x} onClick={() => pick(x)} className={`px-2.5 py-1 rounded-lg ${l === x ? "bg-ink text-bg" : "text-mute"}`}>{x.toUpperCase()}</button>
       ))}
     </div>
   );

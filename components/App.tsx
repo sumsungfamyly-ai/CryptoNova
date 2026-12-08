@@ -9,7 +9,7 @@ import { haptic } from "../lib/haptic";
 import Toaster from "./Toaster";
 import Loader from "./Loader";
 import { ReceiveSheet, SendSheet, SwapSheet } from "./screens";
-import { Backdrop } from "./ui";
+import { EASE, SPRING } from "./ui";
 import { Activity, AssetSheet, Home, Markets, NotificationsSheet, Profile, TxSheet, WalletScreen } from "./views";
 
 const TABS: [string, string, any][] = [["home", "Home", HomeIcon], ["markets", "Markets", LineChart], ["wallet", "Wallet", WalletIcon], ["activity", "History", HistoryIcon], ["profile", "Profile", UserIcon]];
@@ -17,10 +17,11 @@ type Theme = "light" | "dark";
 const MIN_SPLASH_MS = 2400; // let the launch animation play out even on fast connections
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// Only opacity + transform: both run on the GPU, so tab switches stay at 60 fps even on older phones.
 const pageVariants = {
-  enter: (d: number) => ({ opacity: 0, x: d * 28, filter: "blur(6px)" }),
-  center: { opacity: 1, x: 0, filter: "blur(0px)" },
-  exit: (d: number) => ({ opacity: 0, x: d * -20, filter: "blur(4px)" }),
+  enter: (d: number) => ({ opacity: 0, x: d * 16 }),
+  center: { opacity: 1, x: 0, transition: { duration: 0.32, ease: EASE } },
+  exit: (d: number) => ({ opacity: 0, x: d * -10, transition: { duration: 0.14, ease: EASE } }),
 };
 
 export default function App() {
@@ -52,11 +53,11 @@ export default function App() {
     const r = document.documentElement;
     r.classList.add("nova-app", "theme-fade");
     r.dataset.theme = theme;
-    const c = splash ? "#06060C" : theme === "dark" ? "#07070D" : "#F3F4FB";
+    const c = theme === "dark" ? "#0A0A0B" : "#FAFAFA";
     try { tg()?.setHeaderColor?.(c); tg()?.setBackgroundColor?.(c); } catch { /* ignore */ }
     const id = setTimeout(() => r.classList.remove("theme-fade"), 500);
     return () => clearTimeout(id);
-  }, [theme, splash]);
+  }, [theme]);
 
   const reload = useCallback(async () => {
     const [p, t, a, m, n] = await Promise.all([api("/portfolio"), api("/transactions?limit=20"), api("/assets"), api("/users/me"), api("/notifications").catch(() => [])]);
@@ -78,7 +79,7 @@ export default function App() {
         setBoot({ p: 0.82, stage: "Syncing markets…" });
         await sleep(Math.max(0, MIN_SPLASH_MS - (performance.now() - t0)));
         setBoot({ p: 1, stage: "Welcome aboard!" });
-        await sleep(900); // completion flash + warp
+        await sleep(650); // letters part and lift away
         haptic.ok();
         setReady(true); setSplash(false);
       } catch (e: any) {
@@ -97,11 +98,10 @@ export default function App() {
 
   return (
     <>
-      <Backdrop />
       {ready && (
-        <div className="max-w-xl mx-auto px-4 pt-4 safe-b">
+        <motion.div className="max-w-xl mx-auto px-5 pt-5 safe-b" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5, ease: EASE }}>
           <AnimatePresence mode="wait" custom={dir.current} initial={false}>
-            <motion.div key={tab} custom={dir.current} variants={pageVariants} initial="enter" animate="center" exit="exit" transition={{ duration: 0.26, ease: [0.2, 0.8, 0.2, 1] }}>
+            <motion.div key={tab} custom={dir.current} variants={pageVariants} initial="enter" animate="center" exit="exit">
               {tab === "home" && <Home me={me} pf={pf} assets={assets} txs={txs} go={setTab} open={open} unseen={unseen} />}
               {tab === "markets" && <Markets open={open} />}
               {tab === "wallet" && <WalletScreen pf={pf} txs={txs} assets={assets} go={setTab} open={open} me={me} />}
@@ -110,18 +110,16 @@ export default function App() {
             </motion.div>
           </AnimatePresence>
 
-          <motion.nav className="fixed bottom-0 inset-x-0 z-30 px-3 pointer-events-none" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 10px)" }}
-            initial={{ y: 120, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.25, type: "spring", stiffness: 260, damping: 26 }}>
-            <div className="pointer-events-auto max-w-xl mx-auto nav-island rounded-[26px] grid grid-cols-5 p-1.5">
+          <motion.nav className="fixed bottom-0 inset-x-0 z-30 nav-island" style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
+            initial={{ y: 80 }} animate={{ y: 0 }} transition={{ ...SPRING, delay: 0.2 }}>
+            <div className="max-w-xl mx-auto grid grid-cols-5 px-2">
               {TABS.map(([k, l, I]) => {
                 const on = tab === k;
                 return (
-                  <button key={k} onClick={() => { setTab(k); play("tap"); }} aria-current={on ? "page" : undefined} className="relative h-[54px] flex flex-col items-center justify-center gap-0.5 text-[10.5px] rounded-[20px]">
-                    {on && <motion.span layoutId="navpill" className="absolute inset-0 rounded-[20px] nav-pill" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
-                    <motion.span animate={{ scale: on ? 1.08 : 1, y: on ? -1 : 0 }} transition={{ type: "spring", stiffness: 500, damping: 28 }} className={`relative ${on ? "text-white" : "text-mute"}`}>
-                      <I size={20} strokeWidth={on ? 2.4 : 2} />
-                    </motion.span>
-                    <span className={`relative leading-none ${on ? "text-white font-semibold" : "text-mute font-medium"}`}>{l}</span>
+                  <button key={k} onClick={() => { setTab(k); play("tap"); }} aria-current={on ? "page" : undefined} className="relative h-[60px] flex flex-col items-center justify-center gap-1 text-[10px] press">
+                    {on && <motion.span layoutId="navdot" className="absolute top-0 h-[2px] w-6 rounded-full bg-ink" transition={SPRING} />}
+                    <I size={20} strokeWidth={on ? 2.2 : 1.7} className={`transition-colors duration-200 ${on ? "text-ink" : "text-mute"}`} />
+                    <span className={`leading-none transition-colors duration-200 ${on ? "text-ink font-medium" : "text-mute"}`}>{l}</span>
                   </button>
                 );
               })}
@@ -134,10 +132,10 @@ export default function App() {
           <AssetSheet symbol={sheet && sheet.asset} pf={pf} onClose={() => setSheet(null)} open={open} />
           <TxSheet tx={sheet && sheet.tx} onClose={() => setSheet(null)} />
           <NotificationsSheet show={sheet === "notifications"} onClose={() => setSheet(null)} items={notifs} />
-        </div>
+        </motion.div>
       )}
       <AnimatePresence>
-        {(splash || fatal) && <Loader key="boot" progress={boot.p} stage={boot.stage} error={fatal} onRetry={() => window.location.reload()} />}
+        {(splash || fatal) && <Loader key="boot" theme={theme} progress={boot.p} stage={boot.stage} error={fatal} onRetry={() => window.location.reload()} />}
       </AnimatePresence>
       <Toaster />
     </>

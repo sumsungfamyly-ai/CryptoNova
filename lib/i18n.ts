@@ -4,6 +4,8 @@ export type Lang = "en" | "ru";
 const KEY = "nova_lang";
 
 const RU: Record<string, string> = {
+ "Digital assets · Demo": "Цифровые активы · Демо",
+ "24h": "24ч",
  "Connecting to Telegram…": "Подключение к Telegram…",
  "Signing in securely…": "Безопасный вход…",
  "Loading your portfolio…": "Загружаем ваш портфель…",

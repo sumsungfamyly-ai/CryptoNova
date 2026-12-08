@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { ArrowDownLeft, ArrowUpRight, Bell, TrendingDown, TrendingUp, Wifi, Moon, Globe, BellRing, Megaphone, ChevronRight, Copy, Eye, EyeOff, History as HistoryIcon, ImagePlus, Layers, Repeat, Search, Settings as SettingsIcon, ShieldCheck, SlidersHorizontal, Sparkles, Star, Volume2, X } from "lucide-react";
 import { api, fmt, usd } from "../lib/api";
 import { copyToClipboard } from "../lib/clipboard";
@@ -8,7 +8,7 @@ import { play, setSound, soundOn } from "../lib/sound";
 import { toast } from "../lib/toast";
 import LangSwitch from "./LangSwitch";
 import { useLoad } from "./screens";
-import { AllocationBar, Ticker, TiltCard, AnimatedNumber, AssetIcon, Card, Change, Chart, DemoTag, Empty, ErrorBox, NovaLogo, RangeTabs, Sheet, Skeleton, Sparkline, StatusBadge, Toggle, CopyBtn, assetTheme } from "./ui";
+import { AllocationBar, EASE, SPRING, AnimatedNumber, AssetIcon, Card, Change, Chart, DemoTag, Empty, ErrorBox, NovaLogo, RangeTabs, Sheet, Skeleton, Sparkline, StatusBadge, Toggle, CopyBtn, assetTheme } from "./ui";
 
 const copyText = async (v: string) => { if (await copyToClipboard(v)) { toast("Copied", "ok"); play("tap"); } else toast("Could not copy", "err"); };
 
@@ -19,23 +19,23 @@ export const TX_LABEL: Record<string, string> = {
 
 function txKind(t: any) {
   const plus = t.direction === "received" || t.type === "initial_grant";
-  if (t.type === "swap_in" || t.type === "swap_out") return { Icon: Repeat, tone: "text-sky-400 bg-sky-400/15", plus };
-  if (["admin_credit", "admin_debit", "issuance", "initial_grant"].includes(t.type)) return { Icon: Sparkles, tone: "text-violet-400 bg-violet-400/15", plus };
-  return plus ? { Icon: ArrowDownLeft, tone: "text-ok bg-ok/15", plus } : { Icon: ArrowUpRight, tone: "text-bad bg-bad/15", plus };
+  const tone = "text-ink bg-line/60";
+  if (t.type === "swap_in" || t.type === "swap_out") return { Icon: Repeat, tone, plus };
+  if (["admin_credit", "admin_debit", "issuance", "initial_grant"].includes(t.type)) return { Icon: Sparkles, tone, plus };
+  return plus ? { Icon: ArrowDownLeft, tone, plus } : { Icon: ArrowUpRight, tone, plus };
 }
 
 export function TxRow({ t, onOpen, i = 0 }: any) {
   const k = txKind(t);
   return (
-    <motion.div role="button" tabIndex={0} layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 8) * 0.03 }} whileTap={{ scale: 0.985 }}
-      onClick={() => onOpen && onOpen(t)} className="w-full text-left flex items-center gap-3 py-3 border-b border-line/60 last:border-0 cursor-pointer">
-      <div className={`w-11 h-11 rounded-full grid place-items-center shrink-0 ${k.tone}`}><k.Icon size={18} /></div>
+    <motion.div role="button" tabIndex={0} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 8) * 0.035, duration: 0.4, ease: EASE }}
+      onClick={() => onOpen && onOpen(t)} className="row-tap w-full text-left flex items-center gap-3 py-3 border-b border-line last:border-0 cursor-pointer">
+      <div className={`w-10 h-10 rounded-full grid place-items-center shrink-0 ${k.tone}`}><k.Icon size={17} strokeWidth={1.8} /></div>
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2"><span className="font-medium">{TX_LABEL[t.type] || t.type}</span><StatusBadge status={t.status} /></div>
-        <div className="text-xs text-mute truncate">{t.from ? `@${t.from}` : "System"} → {t.to ? `@${t.to}` : "System"}</div>
-        <div className="text-[11px] text-mute">{new Date(t.created_at).toLocaleString()} · <span className="font-mono">{t.id.slice(0, 8)}</span><CopyBtn value={t.id} size={12} /></div>
+        <div className="flex items-center gap-2"><span className="font-medium text-[15px]">{TX_LABEL[t.type] || t.type}</span>{t.status !== "completed" && <StatusBadge status={t.status} />}</div>
+        <div className="text-xs text-mute truncate">{t.from ? `@${t.from}` : "System"} → {t.to ? `@${t.to}` : "System"} · {new Date(t.created_at).toLocaleDateString()}</div>
       </div>
-      <div className={`font-semibold text-right ${k.plus ? "text-ok" : ""}`}>{k.plus ? "+" : "−"}{fmt(t.amount, 6)} {t.symbol}</div>
+      <div className={`font-medium text-right tabular-nums text-[15px] ${k.plus ? "text-ok" : ""}`}>{k.plus ? "+" : "−"}{fmt(t.amount, 6)} {t.symbol}</div>
     </motion.div>
   );
 }
@@ -98,7 +98,7 @@ export function NotificationsSheet({ show, onClose, items }: any) {
         <div className="space-y-2">
           {items.map((n: any, i: number) => (
             <motion.div key={n.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 8) * 0.03 }} className="glass rounded-2xl p-3 flex items-start gap-3">
-              <div className="w-9 h-9 rounded-full grid place-items-center bg-brand/15 text-brand shrink-0"><Bell size={16} /></div>
+              <div className="w-9 h-9 rounded-full grid place-items-center bg-line/60 text-ink shrink-0"><Bell size={16} /></div>
               <div className="min-w-0 flex-1">
                 <div className="font-medium text-sm">{N_TITLE[n.type] || n.type}</div>
                 <div className="text-xs text-mute break-words">{notifDetail(n)}</div>
@@ -113,30 +113,54 @@ export function NotificationsSheet({ show, onClose, items }: any) {
 }
 
 export const Avatar = ({ me, size = 38 }: any) => me && me.photo_url
-  ? <img src={me.photo_url} width={size} height={size} alt="" className="rounded-full ring-2 ring-brand/60" />
-  : <div style={{ width: size, height: size }} className="rounded-full grid place-items-center font-semibold text-white btn-grad">{((me && me.first_name) || "?")[0]}</div>;
+  ? <img src={me.photo_url} width={size} height={size} alt="" className="rounded-full object-cover" style={{ width: size, height: size }} />
+  : <div style={{ width: size, height: size, fontSize: size * 0.4 }} className="rounded-full grid place-items-center font-medium bg-line text-ink">{((me && me.first_name) || "?")[0]}</div>;
 
 const SectionTitle = ({ children, action }: any) => (
-  <motion.div initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.1 }} className="flex items-center justify-between mt-7 mb-2.5">
-    <div className="font-semibold text-[17px] tracking-tight inline-flex items-center gap-2"><span className="w-1 h-4 rounded-full" style={{ background: "linear-gradient(#A78BFA,#4F46E5)" }} />{children}</div>{action}
-  </motion.div>
+  <div className="flex items-center justify-between mt-9 mb-3">
+    <div className="text-[13px] text-mute font-medium">{children}</div>{action}
+  </div>
 );
+const ViewAll = ({ onClick }: any) => <button onClick={onClick} className="text-[13px] text-mute inline-flex items-center press">View all<ChevronRight size={14} /></button>;
 function greeting() {
   const h = new Date().getHours();
   return h < 5 ? "Good night," : h < 12 ? "Good morning," : h < 18 ? "Good afternoon," : "Good evening,";
 }
 
+/** Asset list shared by Home and Wallet: staggered entrance, press feedback, opens the asset sheet. */
+function AssetList({ pf, assets, open, hidden = false, showZero = false }: any) {
+  const list = pf.assets.filter((a: any) => showZero || Number(a.amount) > 0);
+  return (
+    <div className="glass rounded-[20px] px-4">
+      {list.map((a: any, i: number) => {
+        const m = assets && assets.find((x: any) => x.symbol === a.symbol);
+        return (
+          <motion.button key={a.symbol} onClick={() => open({ asset: a.symbol })}
+            initial={{ opacity: 0, y: 8 }} animate={{ opacity: Number(a.amount) === 0 ? 0.5 : 1, y: 0 }} transition={{ delay: i * 0.045, duration: 0.45, ease: EASE }}
+            whileTap={{ scale: 0.985 }} className="row-tap w-full text-left flex items-center gap-3 py-3.5 border-b border-line last:border-0">
+            <AssetIcon symbol={a.symbol} size={38} />
+            <div className="flex-1 min-w-0"><div className="font-medium text-[15px]">{a.name}</div><div className="text-xs text-mute tabular-nums">{fmt(a.amount, 6)} {a.symbol}</div></div>
+            <div className="text-right"><div className="font-medium tabular-nums text-[15px]">{hidden ? "••••" : usd(a.value)}</div>{m && <ChangeText v={m.change_24h} />}</div>
+          </motion.button>
+        );
+      })}
+    </div>
+  );
+}
+const ChangeText = ({ v }: { v?: string | null }) => v == null ? <span className="text-xs text-mute">—</span>
+  : <span className={`text-xs tabular-nums ${Number(v) >= 0 ? "text-ok" : "text-bad"}`}>{Number(v) >= 0 ? "+" : ""}{v}%</span>;
+
 function EmptyWallet({ open, go }: any) {
   const [about, setAbout] = useState(false);
   return (
-    <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="glass rounded-[24px] p-6 text-center">
-      <div className="mx-auto mb-4 w-20 h-20 relative"><div className="absolute inset-0 rounded-full bg-brand/30 blur-xl" /><div className="relative w-20 h-20 rounded-full grid place-items-center glass"><Sparkles size={30} className="text-brand" /></div></div>
-      <div className="text-lg font-semibold">Your wallet is empty for now</div>
+    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: EASE }} className="glass rounded-[20px] p-6 text-center">
+      <div className="mx-auto mb-4 w-14 h-14 rounded-full grid place-items-center border border-line"><Sparkles size={20} className="text-mute" /></div>
+      <div className="font-semibold">Your wallet is empty for now</div>
       <div className="text-sm text-mute mt-1">Receive your first transfer and your assets will appear here.</div>
       <div className="grid gap-2 mt-5">
-        <button onClick={() => open("receive")} className="py-3 rounded-2xl btn-grad font-medium">Receive assets</button>
-        <button onClick={() => go("markets")} className="py-3 rounded-2xl glass font-medium">Open market</button>
-        <button onClick={() => setAbout(true)} className="py-2 text-brand text-sm font-medium">About the wallet</button>
+        <button onClick={() => open("receive")} className="py-3 rounded-full btn-grad font-medium">Receive assets</button>
+        <button onClick={() => go("markets")} className="py-3 rounded-full border border-line font-medium press">Open market</button>
+        <button onClick={() => setAbout(true)} className="py-2 text-mute text-sm">About the wallet</button>
       </div>
       <Sheet open={about} onClose={() => setAbout(false)} title="About the wallet">
         <div className="space-y-3 text-sm text-left">
@@ -148,6 +172,11 @@ function EmptyWallet({ open, go }: any) {
     </motion.div>
   );
 }
+
+/** Fade-up helper for page sections. */
+const Rise = ({ d = 0, children, className = "" }: any) => (
+  <motion.div className={className} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: d, duration: 0.5, ease: EASE }}>{children}</motion.div>
+);
 
 export function Home({ me, pf, assets, txs, go, open, unseen }: any) {
   const [range, setRange] = useState("24H");
@@ -161,88 +190,66 @@ export function Home({ me, pf, assets, txs, go, open, unseen }: any) {
   }, [pf, assets]);
   const toggleHide = () => { const v = !hidden; setHidden(v); try { localStorage.setItem("nova_hide", v ? "1" : "0"); } catch { /* ignore */ } play("tap"); };
   const chartData = (Array.isArray(hist.d) ? hist.d : []).map((p: any) => ({ t: p.t, v: Number(p.v) }));
-  const actions: [string, any, () => void, string, string][] = [
-    ["Send", ArrowUpRight, () => open("send"), "linear-gradient(135deg,#A78BFA,#6D28D9)", "rgba(124,58,237,.9)"],
-    ["Receive", ArrowDownLeft, () => open("receive"), "linear-gradient(135deg,#5EEAD4,#0D9488)", "rgba(13,148,136,.9)"],
-    ["Swap", Repeat, () => open("swap"), "linear-gradient(135deg,#93C5FD,#2563EB)", "rgba(37,99,235,.9)"],
-    ["Assets", Layers, () => go("markets"), "linear-gradient(135deg,#FCD34D,#EA580C)", "rgba(234,88,12,.85)"],
-    ["History", HistoryIcon, () => go("activity"), "linear-gradient(135deg,#F9A8D4,#DB2777)", "rgba(219,39,119,.85)"],
+  const actions: [string, any, () => void][] = [
+    ["Send", ArrowUpRight, () => open("send")], ["Receive", ArrowDownLeft, () => open("receive")], ["Swap", Repeat, () => open("swap")],
+    ["Assets", Layers, () => go("markets")], ["History", HistoryIcon, () => go("activity")],
   ];
+  const up = chg == null || Number(chg) >= 0;
   return (
     <div>
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2"><NovaLogo size={32} /><span className="font-bold tracking-tight text-[17px]">Crypto<span className="grad-text">NOVA</span></span><DemoTag /></div>
-        <div className="flex items-center gap-2.5">
-          <button onClick={() => open("notifications")} aria-label="Notifications" className="relative p-2.5 rounded-full glass press">
-            <motion.span className="inline-flex" animate={unseen > 0 ? { rotate: [0, -14, 12, -8, 6, 0] } : {}} transition={{ duration: 0.9, repeat: unseen > 0 ? Infinity : 0, repeatDelay: 4 }}><Bell size={18} /></motion.span>
-            {unseen > 0 && <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-bad text-white text-[10px] font-bold grid place-items-center shadow-[0_0_10px_#F0616D]">{unseen > 9 ? "9+" : unseen}</span>}
+        <div className="flex items-center gap-2"><span className="font-mono text-[13px] font-medium tracking-[0.22em]">CRYPTONOVA</span><DemoTag /></div>
+        <div className="flex items-center gap-2">
+          <button onClick={() => open("notifications")} aria-label="Notifications" className="relative w-10 h-10 grid place-items-center rounded-full press">
+            <Bell size={19} strokeWidth={1.8} />
+            <AnimatePresence>{unseen > 0 && <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} transition={SPRING} className="absolute top-2 right-2.5 w-2 h-2 rounded-full bg-bad ring-2 ring-[rgb(var(--bg))]" />}</AnimatePresence>
           </button>
-          <Avatar me={me} />
+          <Avatar me={me} size={34} />
         </div>
       </div>
-      <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="mt-5">
-        <div className="text-mute text-sm">{greeting()}</div>
-        <div className="text-[22px] font-semibold tracking-tight leading-tight">{me?.first_name || "there"} <motion.span className="inline-block origin-[70%_70%]" animate={{ rotate: [0, 16, -8, 14, 0] }} transition={{ delay: 0.6, duration: 1.2 }}>👋</motion.span></div>
-      </motion.div>
 
-      <TiltCard className="nova-hero p-5 mt-3">
-        <div className="hero-grid" /><div className="shine" />
-        <div className="orb" style={{ width: 190, height: 190, right: -60, top: -70, background: "rgba(34,211,238,.5)" }} />
-        <div className="orb" style={{ width: 160, height: 160, left: -60, bottom: -80, background: "rgba(236,72,153,.42)", animationDelay: "-3s" }} />
-        <svg className="absolute -right-6 -bottom-8 opacity-[.13] pointer-events-none" width="170" height="170" viewBox="0 0 32 32" aria-hidden><path d="M16 2l3 10 11 4-11 4-3 10-3-10L2 16l11-4z" fill="#fff" /></svg>
-        <div className="relative z-[2]" style={{ transform: "translateZ(30px)" }}>
-          <div className="flex items-center justify-between text-white/80 text-sm">
-            <span className="inline-flex items-center gap-2"><span className="live-dot" />Total virtual balance</span>
-            <button onClick={toggleHide} aria-label="Hide balance" className="p-2 rounded-full bg-white/15 backdrop-blur press">{hidden ? <EyeOff size={16} /> : <Eye size={16} />}</button>
-          </div>
-          <div className="mt-3 text-[42px] leading-[1.05] font-bold tracking-tight tabular-nums" style={{ textShadow: "0 4px 24px rgba(0,0,0,.25)" }}>
-            {!pf ? <Skeleton className="h-10 w-44" /> : hidden ? "••••••" : <AnimatedNumber value={Number(pf.total_value)} format={usd} />}
-          </div>
-          <div className="mt-4 flex items-center gap-2 flex-wrap">
-            <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-sm font-semibold ${chg != null && Number(chg) < 0 ? "bg-[#F0616D]/25" : "bg-[#22C997]/25"}`}>
-              {chg != null && Number(chg) < 0 ? <TrendingDown size={14} /> : <TrendingUp size={14} />}{chg == null ? "—" : (Number(chg) >= 0 ? "+" : "") + chg + "%"}
-            </span>
-            <span className="text-xs text-white/75">24h · current holdings</span>
-          </div>
+      <Rise d={0.05} className="mt-8">
+        <div className="text-mute text-sm">{greeting()} {me?.first_name || "there"}</div>
+        <div className="mt-5 flex items-center gap-2 text-[13px] text-mute">
+          Total virtual balance
+          <button onClick={toggleHide} aria-label="Hide balance" className="p-1 -m-1 press">{hidden ? <EyeOff size={15} /> : <Eye size={15} />}</button>
         </div>
-      </TiltCard>
+        <div className="mt-1 text-[46px] leading-[1.05] font-semibold tracking-[-0.035em] tabular-nums">
+          {!pf ? <Skeleton className="h-11 w-48" /> : hidden ? "••••••" : <AnimatedNumber value={Number(pf.total_value)} format={usd} />}
+        </div>
+        <div className="mt-2 flex items-center gap-2 text-sm">
+          <span className={`inline-flex items-center gap-1 tabular-nums font-medium ${up ? "text-ok" : "text-bad"}`}>
+            {up ? <TrendingUp size={14} /> : <TrendingDown size={14} />}{chg == null ? "—" : (up ? "+" : "") + chg + "%"}
+          </span>
+          <span className="text-mute">24h</span>
+        </div>
+      </Rise>
 
-      <Ticker assets={assets || []} onOpen={(sym: string) => open({ asset: sym })} />
-
-      <div className="glass rounded-[24px] p-4 mt-4">
-        <Chart data={chartData} mask={hidden} />
+      <Rise d={0.12} className="mt-5 -mx-1">
+        <Chart data={chartData} mask={hidden} h={150} />
         <RangeTabs v={range} on={setRange} />
-      </div>
+      </Rise>
 
-      <div className="grid grid-cols-5 gap-2 mt-5">
-        {actions.map(([label, Icon, fn, bg, glow], i) => (
-          <motion.button key={label} initial={{ opacity: 0, y: 14, scale: 0.8 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ delay: 0.15 + i * 0.05, type: "spring", stiffness: 380, damping: 22 }}
-            whileTap={{ scale: 0.88 }} whileHover={{ y: -3 }} onClick={() => { play("tap"); fn(); }} className="flex flex-col items-center gap-2">
-            <div className="tile w-[54px] h-[54px] rounded-[18px] grid place-items-center" style={{ background: bg, ["--tile-glow" as any]: glow }}><Icon size={22} strokeWidth={2.3} className="relative" /></div>
-            <span className="text-[11px] font-medium">{label}</span>
+      <div className="grid grid-cols-5 gap-2 mt-8">
+        {actions.map(([label, Icon, fn], i) => (
+          <motion.button key={label} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.18 + i * 0.04, duration: 0.45, ease: EASE }}
+            whileTap={{ scale: 0.9 }} onClick={() => { play("tap"); fn(); }} className="flex flex-col items-center gap-2">
+            <div className={`w-[52px] h-[52px] rounded-full grid place-items-center ${i === 0 ? "btn-grad" : "border border-line"}`}><Icon size={20} strokeWidth={1.8} /></div>
+            <span className="text-[11px] text-mute">{label}</span>
           </motion.button>
         ))}
       </div>
 
-      <SectionTitle action={pf && !pf.is_empty ? <span className="text-xs text-mute">{pf.assets.filter((a: any) => Number(a.amount) > 0).length} assets</span> : null}>Your assets</SectionTitle>
-      {pf && !pf.is_empty && <div className="mb-2.5"><AllocationBar items={pf.assets.map((a: any) => ({ symbol: a.symbol, value: Number(a.value) }))} /></div>}
-      <div className="space-y-2">
-        {!pf ? <Skeleton className="h-40" /> : pf.is_empty ? <EmptyWallet open={open} go={go} /> : pf.assets.filter((a: any) => Number(a.amount) > 0).map((a: any, i: number) => {
-          const m = assets && assets.find((x: any) => x.symbol === a.symbol);
-          return (
-            <motion.div key={a.symbol} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }} whileTap={{ scale: 0.985 }}
-              onClick={() => open({ asset: a.symbol })} className="glass glass-hover cursor-pointer rounded-[20px] p-3.5 flex items-center gap-3">
-              <AssetIcon symbol={a.symbol} size={44} />
-              <div className="flex-1 min-w-0"><div className="font-semibold">{a.name}</div><div className="text-xs text-mute tabular-nums">{fmt(a.amount, 6)} {a.symbol}</div></div>
-              <div className="text-right"><div className="font-semibold tabular-nums">{hidden ? "••••" : usd(a.value)}</div>{m && <Change v={m.change_24h} />}</div>
-              <ChevronRight size={16} className="text-mute -mr-1" />
-            </motion.div>
-          );
-        })}
-      </div>
+      <SectionTitle>Your assets</SectionTitle>
+      {!pf ? <Skeleton className="h-40" /> : pf.is_empty ? <EmptyWallet open={open} go={go} /> : (
+        <>
+          <div className="mb-3"><AllocationBar items={pf.assets.map((a: any) => ({ symbol: a.symbol, value: Number(a.value) }))} /></div>
+          <AssetList pf={pf} assets={assets} open={open} hidden={hidden} />
+        </>
+      )}
 
-      <SectionTitle action={<button onClick={() => go("activity")} className="text-brand text-sm font-medium inline-flex items-center">View all<ChevronRight size={14} /></button>}>Recent activity</SectionTitle>
-      <div className="glass rounded-[22px] px-4 py-1">
+      <SectionTitle action={<ViewAll onClick={() => go("activity")} />}>Recent activity</SectionTitle>
+      <div className="glass rounded-[20px] px-4">
         {!txs ? <Skeleton className="h-24 my-3" /> : txs.length ? txs.slice(0, 4).map((t: any, i: number) => <TxRow key={t.id} t={t} i={i} onOpen={(x: any) => open({ tx: x })} />) : <Empty title="No activity yet" hint="Send or receive tokens to see it here." />}
       </div>
     </div>
@@ -256,13 +263,13 @@ function MarketRow({ a, i, onOpen, onStar }: any) {
   const h = useLoad<any[]>(`/assets/${a.symbol}/history?range=7D`);
   const data = Array.isArray(h.d) ? h.d.map((p: any) => Number(p.p)) : [];
   return (
-    <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 8) * 0.04 }} whileTap={{ scale: 0.985 }}
-      onClick={() => onOpen(a)} className="glass glass-hover cursor-pointer rounded-[22px] p-3.5 flex items-center gap-3">
-      <AssetIcon symbol={a.symbol} size={44} />
+    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 8) * 0.04, duration: 0.45, ease: EASE }} whileTap={{ scale: 0.985 }}
+      onClick={() => onOpen(a)} className="row-tap cursor-pointer py-3.5 flex items-center gap-3 border-b border-line last:border-0">
+      <AssetIcon symbol={a.symbol} size={38} />
       <div className="flex-1 min-w-0"><div className="font-semibold truncate">{a.name}</div><div className="text-xs text-mute truncate">{a.symbol} · cap {usd(a.market_cap)}</div></div>
       <Sparkline data={data} />
-      <div className="text-right min-w-[72px]"><div className="font-semibold tabular-nums">{usd(a.price)}</div><Change v={a.change_24h} /></div>
-      <button onClick={(e) => onStar(e, a)} aria-label="Watchlist" className="p-1"><Star size={18} className={a.watched ? "text-amber-400" : "text-mute"} fill={a.watched ? "#FBBF24" : "none"} /></button>
+      <div className="text-right min-w-[72px]"><div className="font-medium tabular-nums">{usd(a.price)}</div><ChangeText v={a.change_24h} /></div>
+      <button onClick={(e) => onStar(e, a)} aria-label="Watchlist" className="p-1"><motion.span className="inline-flex" animate={{ scale: a.watched ? [1, 1.3, 1] : 1 }} transition={{ duration: 0.35 }}><Star size={17} strokeWidth={1.8} className={a.watched ? "text-ink" : "text-mute"} fill={a.watched ? "currentColor" : "none"} /></motion.span></button>
     </motion.div>
   );
 }
@@ -288,24 +295,23 @@ export function Markets({ open }: any) {
   }, [d]);
   return (
     <div className="space-y-4">
-      <div><div className="text-[28px] font-bold tracking-tight flex items-center gap-2">Markets <DemoTag /></div>
+      <div><div className="text-[28px] font-semibold tracking-[-0.03em] flex items-center gap-2">Markets <DemoTag /></div>
         <div className="text-xs text-mute mt-1">Demonstration prices of virtual assets — not real quotes.</div></div>
       {movers && (
-        <div className="grid grid-cols-2 gap-2.5">
-          {([["Top gainer", movers.top, TrendingUp, "#22C997"], ["Top loser", movers.low, TrendingDown, "#F0616D"]] as [string, any, any, string][]).map(([l, a, I, c], i) => (
-            <motion.button key={l} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.06 }} whileTap={{ scale: 0.97 }}
-              onClick={() => open({ asset: a.symbol })} className="glass glass-hover rounded-[22px] p-3.5 text-left relative overflow-hidden">
-              <div className="absolute -right-6 -top-6 w-20 h-20 rounded-full blur-2xl" style={{ background: `${c}55` }} />
-              <div className="relative flex items-center gap-1.5 text-[11px] text-mute font-medium"><I size={13} style={{ color: c }} />{l}</div>
-              <div className="relative mt-2 flex items-center gap-2"><AssetIcon symbol={a.symbol} size={30} /><div className="min-w-0"><div className="font-semibold text-sm">{a.symbol}</div><div className="text-xs tabular-nums" style={{ color: c }}>{Number(a.change_24h) >= 0 ? "+" : ""}{a.change_24h}%</div></div></div>
+        <div className="grid grid-cols-2 gap-2">
+          {([["Top gainer", movers.top], ["Top loser", movers.low]] as [string, any][]).map(([l, a], i) => (
+            <motion.button key={l} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05, duration: 0.45, ease: EASE }} whileTap={{ scale: 0.97 }}
+              onClick={() => open({ asset: a.symbol })} className="glass glass-hover rounded-[18px] p-3.5 text-left">
+              <div className="text-[11px] text-mute">{l}</div>
+              <div className="mt-2 flex items-center gap-2"><AssetIcon symbol={a.symbol} size={26} /><span className="font-medium text-sm">{a.symbol}</span><span className="ml-auto"><ChangeText v={a.change_24h} /></span></div>
             </motion.button>
           ))}
         </div>
       )}
       <div className="relative flex gap-2">
         <div className="relative flex-1"><Search size={16} className="absolute left-3.5 top-4 text-mute" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search assets" className="w-full pl-10 pr-3 py-3.5 rounded-2xl glass outline-none focus:ring-2 focus:ring-brand/60" /></div>
-        <button onClick={() => setMenu(!menu)} aria-label="Sort by" className="px-3.5 rounded-2xl glass text-brand"><SlidersHorizontal size={18} /></button>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search assets" className="w-full pl-10 pr-3 py-3.5 rounded-2xl glass outline-none focus:ring-2 focus:ring-ink/15" /></div>
+        <button onClick={() => setMenu(!menu)} aria-label="Sort by" className="px-3.5 rounded-2xl glass press"><SlidersHorizontal size={17} strokeWidth={1.8} /></button>
         {menu && (
           <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="absolute right-0 top-14 z-20 glass rounded-2xl p-2 w-52" style={{ background: "rgb(var(--bg) / .96)" }}>
             <div className="text-[11px] text-mute px-2 py-1">Sort by</div>
@@ -318,7 +324,7 @@ export function Markets({ open }: any) {
         <button key={k} onClick={() => { setCat(k); play("tap"); }} className={`px-3.5 py-2 rounded-full text-sm whitespace-nowrap font-medium chip ${cat === k ? "chip-on" : ""}`}>{l}</button>))}</div>
       {err ? <ErrorBox msg={err} retry={reload} /> : !d ? <div className="space-y-2"><Skeleton className="h-[74px]" /><Skeleton className="h-[74px]" /><Skeleton className="h-[74px]" /></div> : list.length === 0
         ? <Empty title={cat === "watchlist" ? "Your watchlist is empty" : "No assets found"} hint={cat === "watchlist" ? "Tap the star on an asset to follow it." : undefined} />
-        : <div className="space-y-2.5">{list.map((a: any, i: number) => <MarketRow key={a.symbol} a={a} i={i} onOpen={(x: any) => open({ asset: x.symbol })} onStar={toggle} />)}</div>}
+        : <div className="glass rounded-[20px] px-4">{list.map((a: any, i: number) => <MarketRow key={a.symbol} a={a} i={i} onOpen={(x: any) => open({ asset: x.symbol })} onStar={toggle} />)}</div>}
     </div>
   );
 }
@@ -326,56 +332,27 @@ export function Markets({ open }: any) {
 export function WalletScreen({ pf, txs, assets, go, open, me }: any) {
   return (
     <div>
-      <div className="flex items-center justify-between"><div className="text-[28px] font-bold tracking-tight">Wallet</div>
-        <button onClick={() => go("profile")} aria-label="Settings" className="p-2.5 rounded-full glass"><SettingsIcon size={18} /></button></div>
-      <TiltCard className="nova-hero p-5 mt-4" style={{ aspectRatio: "1.62 / 1" }}>
-        <div className="hero-grid" /><div className="shine" /><div className="absolute inset-0 holo pointer-events-none" />
-        <div className="orb" style={{ width: 180, height: 180, right: -50, top: -70, background: "rgba(34,211,238,.45)" }} />
-        <div className="orb" style={{ width: 150, height: 150, left: -50, bottom: -80, background: "rgba(236,72,153,.38)", animationDelay: "-2s" }} />
-        <div className="relative z-[2] h-full flex flex-col" style={{ transform: "translateZ(30px)" }}>
-          <div className="flex items-center justify-between">
-            <span className="inline-flex items-center gap-2 text-sm font-semibold tracking-wide"><NovaLogo size={24} />CryptoNOVA</span>
-            <span className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-wider px-2.5 py-1 rounded-full bg-white/15 backdrop-blur"><span className="live-dot" />{pf?.wallet_status}</span>
-          </div>
-          <div className="mt-4 flex items-center gap-3">
-            <svg width="40" height="30" viewBox="0 0 40 30" aria-hidden><defs><linearGradient id="chip" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#FDE68A" /><stop offset="1" stopColor="#D97706" /></linearGradient></defs>
-              <rect width="40" height="30" rx="6" fill="url(#chip)" /><path d="M0 10h12M0 20h12M28 10h12M28 20h12M12 0v30M28 0v30M12 15h16" stroke="rgba(120,53,15,.45)" strokeWidth="1.2" fill="none" /></svg>
-            <Wifi size={20} className="rotate-90 text-white/80" />
-          </div>
-          <div className="mt-auto">
-            <div className="text-white/70 text-xs">Total virtual value</div>
-            <div className="text-[32px] leading-[1.1] font-bold tracking-tight tabular-nums">{pf ? <AnimatedNumber value={Number(pf.total_value)} format={usd} /> : <Skeleton className="h-9 w-40" />}</div>
-            <div className="mt-2 flex items-end justify-between gap-2">
-              <span className="inline-flex items-center gap-1 text-[12px] font-mono tracking-[.12em] text-white/85">{pf?.wallet_id ? String(pf.wallet_id).toUpperCase().replace(/(.{4})/g, "$1 ").trim().slice(0, 24) : "—"}{pf && <CopyBtn value={pf.wallet_id} className="!text-white/80" />}</span>
-              <span className="text-[11px] text-white/70 uppercase tracking-wider truncate max-w-[40%]">{me?.first_name || ""}</span>
-            </div>
-          </div>
+      <div className="flex items-center justify-between"><div className="text-[28px] font-semibold tracking-[-0.03em]">Wallet</div>
+        <button onClick={() => go("profile")} aria-label="Settings" className="w-10 h-10 grid place-items-center rounded-full press"><SettingsIcon size={19} strokeWidth={1.8} /></button></div>
+      <Rise d={0.05} className="mt-6">
+        <div className="text-[13px] text-mute">Total virtual value</div>
+        <div className="mt-1 text-[40px] leading-[1.05] font-semibold tracking-[-0.035em] tabular-nums">{pf ? <AnimatedNumber value={Number(pf.total_value)} format={usd} /> : <Skeleton className="h-10 w-44" />}</div>
+        <div className="mt-3 flex items-center gap-3 text-xs text-mute">
+          <span className="inline-flex items-center gap-1 font-mono">ID {pf?.wallet_id}{pf && <CopyBtn value={pf.wallet_id} />}</span>
+          <span className="inline-flex items-center gap-1.5"><span className="live-dot" />{pf?.wallet_status}</span>
         </div>
-      </TiltCard>
-      <div className="grid grid-cols-3 gap-2 mt-4">
+      </Rise>
+      <div className="grid grid-cols-3 gap-2 mt-6">
         {([["Send", ArrowUpRight, "send"], ["Receive", ArrowDownLeft, "receive"], ["Swap", Repeat, "swap"]] as [string, any, string][]).map(([l, I, k], i) => (
-          <motion.button key={k} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 + i * 0.05 }} whileTap={{ scale: 0.95 }}
-            onClick={() => { play("tap"); open(k); }} className={`py-3 rounded-2xl font-medium inline-flex items-center justify-center gap-1.5 ${i === 0 ? "btn-grad" : "glass glass-hover"}`}><I size={17} />{l}</motion.button>
+          <motion.button key={k} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 + i * 0.04, duration: 0.45, ease: EASE }} whileTap={{ scale: 0.96 }}
+            onClick={() => { play("tap"); open(k); }} className={`py-3 rounded-full text-sm font-medium inline-flex items-center justify-center gap-1.5 ${i === 0 ? "btn-grad" : "border border-line"}`}><I size={16} strokeWidth={1.8} />{l}</motion.button>
         ))}
       </div>
       {pf?.wallet_status === "frozen" && <div className="mt-4"><ErrorBox msg="This wallet is frozen. Transfers are unavailable." /></div>}
       <SectionTitle>Assets</SectionTitle>
-      <div className="space-y-2.5">
-        {!pf ? <Skeleton className="h-40" /> : pf.is_empty ? <EmptyWallet open={open} go={go} /> : pf.assets.map((a: any, i: number) => {
-          const m = assets && assets.find((x: any) => x.symbol === a.symbol);
-          const th = assetTheme(a.symbol);
-          return (
-            <motion.div key={a.symbol} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }} whileTap={{ scale: 0.985 }}
-              onClick={() => open({ asset: a.symbol })} className="glass glass-hover cursor-pointer rounded-[20px] p-3.5 flex items-center gap-3" style={{ borderLeft: `3px solid ${th.to}`, opacity: Number(a.amount) === 0 ? 0.6 : 1 }}>
-              <AssetIcon symbol={a.symbol} size={46} />
-              <div className="flex-1 min-w-0"><div className="font-semibold inline-flex items-center gap-1">{a.symbol}<CopyBtn value={a.symbol} size={12} /></div><div className="text-xs text-mute">Available {fmt(a.amount, 8)}</div></div>
-              <div className="text-right"><div className="font-semibold">{usd(a.value)}</div>{m && <Change v={m.change_24h} />}</div>
-            </motion.div>
-          );
-        })}
-      </div>
-      <SectionTitle action={<button onClick={() => go("activity")} className="text-brand text-sm font-medium inline-flex items-center">View all<ChevronRight size={14} /></button>}>History</SectionTitle>
-      <div className="glass rounded-[22px] px-4 py-1">
+      {!pf ? <Skeleton className="h-40" /> : pf.is_empty ? <EmptyWallet open={open} go={go} /> : <AssetList pf={pf} assets={assets} open={open} showZero />}
+      <SectionTitle action={<ViewAll onClick={() => go("activity")} />}>History</SectionTitle>
+      <div className="glass rounded-[20px] px-4">
         {!txs ? <Skeleton className="h-24 my-3" /> : txs.length ? txs.slice(0, 5).map((t: any, i: number) => <TxRow key={t.id} t={t} i={i} onOpen={(x: any) => open({ tx: x })} />) : <Empty title="No operations yet" />}
       </div>
     </div>
@@ -388,10 +365,10 @@ export function Activity({ open }: any) {
   const { d, err, reload } = useLoad<any[]>(`/transactions?type=${f}&q=${encodeURIComponent(q)}&order=${order}`);
   return (
     <div className="space-y-4">
-      <div className="text-[28px] font-bold tracking-tight">History</div>
+      <div className="text-[28px] font-semibold tracking-[-0.03em]">History</div>
       <div className="flex gap-2">
         <div className="relative flex-1"><Search size={16} className="absolute left-3.5 top-4 text-mute" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by asset or ID" className="w-full pl-10 pr-3 py-3.5 rounded-2xl glass outline-none focus:ring-2 focus:ring-brand/60" /></div>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by asset or ID" className="w-full pl-10 pr-3 py-3.5 rounded-2xl glass outline-none focus:ring-2 focus:ring-ink/15" /></div>
         <button onClick={() => setOrder(order === "desc" ? "asc" : "desc")} className="px-3.5 rounded-2xl glass text-sm font-medium">{order === "desc" ? "Newest" : "Oldest"}</button>
       </div>
       <div className="flex gap-2 overflow-x-auto no-scrollbar">{FILTERS.map(([k, l]) => (
@@ -449,40 +426,37 @@ export function Profile({ me, pf, theme, setTheme }: any) {
   const titles: Record<string, string> = { terms: "Terms of Use", privacy: "Privacy Policy", security: "Security" };
   return (
     <div className="space-y-4">
-      <div className="text-[28px] font-bold tracking-tight">Profile</div>
-      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="glass rounded-[26px] overflow-hidden">
-        <div className="nova-hero !rounded-none h-24 relative"><div className="hero-grid" /><div className="shine" />
-          <div className="orb" style={{ width: 140, height: 140, right: -30, top: -60, background: "rgba(34,211,238,.5)" }} /></div>
-        <div className="px-5 pb-5">
-          <div className="-mt-10 flex items-end gap-3 mb-3">
-            <div className="relative"><div className="absolute -inset-1 rounded-full" style={{ background: "conic-gradient(#A78BFA,#60A5FA,#2DD4BF,#A78BFA)", filter: "blur(.5px)" }} />
-              <div className="relative rounded-full p-[3px]" style={{ background: "rgb(var(--bg))" }}><Avatar me={me} size={72} /></div></div>
-            <div className="pb-1 min-w-0"><div className="text-xl font-bold tracking-tight truncate">{me?.first_name}</div><div className="text-sm text-mute">{me?.username ? "@" + me.username : "—"}</div></div>
-          </div>
-          <div className="grid grid-cols-2 gap-2 mb-2">
-            <div className="rounded-2xl p-3 bg-line/30"><div className="text-[11px] text-mute">Operations</div><div className="text-lg font-bold tabular-nums">{me?.transactions ?? "—"}</div></div>
-            <div className="rounded-2xl p-3 bg-line/30"><div className="text-[11px] text-mute">Account status</div><div className="text-lg font-bold capitalize">{me?.status || "—"}</div></div>
-          </div>
+      <div className="text-[28px] font-semibold tracking-[-0.03em]">Profile</div>
+      <Rise d={0.05}>
+        <div className="flex items-center gap-4 py-2">
+          <Avatar me={me} size={64} />
+          <div className="min-w-0"><div className="text-xl font-semibold tracking-tight truncate">{me?.first_name}</div><div className="text-sm text-mute truncate">{me?.username ? "@" + me.username : "—"}</div></div>
+        </div>
+        <div className="grid grid-cols-2 gap-2 mt-4">
+          <div className="glass rounded-[18px] p-3.5"><div className="text-[11px] text-mute">Operations</div><div className="text-lg font-semibold tabular-nums mt-0.5">{me?.transactions ?? "—"}</div></div>
+          <div className="glass rounded-[18px] p-3.5"><div className="text-[11px] text-mute">Account status</div><div className="text-lg font-semibold capitalize mt-0.5">{me?.status || "—"}</div></div>
+        </div>
+      </Rise>
+      <div className="glass rounded-[20px] px-5 py-1">
         <Row l="Username" v={me?.username ? "@" + me.username : "—"} copy={me?.username} /><Row l="Telegram ID" v={me?.telegram_id} copy={me?.telegram_id} />
         <Row l="Internal ID" v={me?.id} copy={me?.id} /><Row l="Wallet ID" v={pf?.wallet_id || "—"} copy={pf?.wallet_id} />
         <Row l="Registered" v={me && new Date(me.registered_at).toLocaleDateString()} />
-        </div>
-      </motion.div>
+      </div>
 
-      <div className="glass rounded-[26px] p-5">
+      <div className="glass rounded-[20px] px-5 py-4">
         <div className="font-semibold mb-1">Settings</div>
-        <Line icon={<Moon size={16} className="text-brand" />} label="Dark theme"><Toggle on={theme === "dark"} onChange={() => setTheme(theme === "dark" ? "light" : "dark")} /></Line>
-        <Line icon={<Globe size={16} className="text-brand" />} label="Language"><LangSwitch onChange={(l: string) => { api("/users/me/language", { method: "PUT", body: JSON.stringify({ language: l }) }).catch(() => {}); }} /></Line>
-        <Line icon={<BellRing size={16} className="text-brand" />} label="Transfer notifications"><Toggle on={prefs.transfers} onChange={() => savePrefs({ ...prefs, transfers: !prefs.transfers })} /></Line>
-        <Line icon={<Megaphone size={16} className="text-brand" />} label="Market notifications"><Toggle on={prefs.announcements} onChange={() => savePrefs({ ...prefs, announcements: !prefs.announcements })} /></Line>
-        <Line icon={<Volume2 size={16} className="text-brand" />} label="Sound effects"><Toggle on={snd} onChange={() => { const v = !snd; setSnd(v); setSound(v); if (v) play("ok"); }} /></Line>
-        <Line icon={<ShieldCheck size={16} className="text-brand" />} label="Security"><button onClick={() => setSheet("security")} className="text-mute"><ChevronRight size={18} /></button></Line>
+        <Line icon={<Moon size={16} className="text-mute" />} label="Dark theme"><Toggle on={theme === "dark"} onChange={() => setTheme(theme === "dark" ? "light" : "dark")} /></Line>
+        <Line icon={<Globe size={16} className="text-mute" />} label="Language"><LangSwitch onChange={(l: string) => { api("/users/me/language", { method: "PUT", body: JSON.stringify({ language: l }) }).catch(() => {}); }} /></Line>
+        <Line icon={<BellRing size={16} className="text-mute" />} label="Transfer notifications"><Toggle on={prefs.transfers} onChange={() => savePrefs({ ...prefs, transfers: !prefs.transfers })} /></Line>
+        <Line icon={<Megaphone size={16} className="text-mute" />} label="Market notifications"><Toggle on={prefs.announcements} onChange={() => savePrefs({ ...prefs, announcements: !prefs.announcements })} /></Line>
+        <Line icon={<Volume2 size={16} className="text-mute" />} label="Sound effects"><Toggle on={snd} onChange={() => { const v = !snd; setSnd(v); setSound(v); if (v) play("ok"); }} /></Line>
+        <Line icon={<ShieldCheck size={16} className="text-mute" />} label="Security"><button onClick={() => setSheet("security")} className="text-mute"><ChevronRight size={18} /></button></Line>
         <div className="text-xs text-mute mt-2">Critical system notices are always delivered.</div>
       </div>
 
-      <div className="glass rounded-[26px] p-5">
+      <div className="glass rounded-[20px] px-5 py-4">
         <div className="font-semibold mb-2">Support</div>
-        <textarea value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="Describe your issue" rows={3} className="w-full p-3 rounded-2xl bg-bg/60 border border-line outline-none focus:ring-2 focus:ring-brand/60" />
+        <textarea value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="Describe your issue" rows={3} className="w-full p-3 rounded-2xl bg-bg/60 border border-line outline-none focus:ring-2 focus:ring-ink/15" />
         <div className="flex items-center gap-2 mt-2">
           <label className="inline-flex items-center gap-1.5 text-sm px-3 py-2 rounded-xl chip cursor-pointer"><ImagePlus size={16} />Attach image<input type="file" accept="image/*" className="hidden" onChange={pick} /></label>
           {img && <div className="relative"><img src={img} alt="" className="w-10 h-10 rounded-lg object-cover" /><button onClick={() => setImg(null)} aria-label="Remove image" className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-bad text-white grid place-items-center"><X size={11} /></button></div>}
@@ -493,12 +467,12 @@ export function Profile({ me, pf, theme, setTheme }: any) {
         {Array.isArray(tickets.d) && tickets.d.length ? tickets.d.map((t: any) => (
           <div key={t.id} className="flex items-start justify-between gap-3 py-2 border-b border-line/60 last:border-0">
             <div className="min-w-0"><div className="text-sm truncate">{t.message}</div><div className="text-[11px] text-mute">{new Date(t.created_at).toLocaleString()}</div></div>
-            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-brand/15 text-brand shrink-0">{TICKET_ST[t.status] || t.status}</span>
+            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-line/60 text-ink shrink-0">{TICKET_ST[t.status] || t.status}</span>
           </div>
         )) : <div className="text-xs text-mute">No requests yet</div>}
       </div>
 
-      <div className="glass rounded-[26px] p-5">
+      <div className="glass rounded-[20px] px-5 py-4">
         <div className="font-semibold mb-1">About</div>
         <Row l="Version" v="CryptoNOVA 1.0 · DEMO" />
         <Line label="Terms of Use"><button onClick={() => setSheet("terms")} className="text-mute"><ChevronRight size={18} /></button></Line>
@@ -532,12 +506,12 @@ export function AssetSheet({ symbol, pf, onClose, open }: any) {
     <Sheet open={!!symbol} onClose={onClose} title={symbol || ""}>
       {a.d && symbol && (
         <div className="space-y-4">
-          <div className="rounded-[24px] p-4 flex items-center gap-3" style={{ background: `linear-gradient(135deg, ${th.from}30, ${th.to}12)`, border: `1px solid ${th.to}55` }}>
+          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: EASE }} className="py-2 flex items-center gap-3">
             <AssetIcon symbol={symbol} size={56} />
             <div className="flex-1 min-w-0"><div className="text-lg font-semibold">{a.d.name}</div><DemoTag /></div>
             <div className="text-right"><div className="text-xl font-semibold">{usd(a.d.price)}</div><Change v={a.d.change_24h} /></div>
-          </div>
-          <div className="glass rounded-[24px] p-4"><Chart data={Array.isArray(h.d) ? h.d.map((p: any) => ({ t: p.t, v: Number(p.p) })) : []} /><RangeTabs v={range} on={setRange} /></div>
+          </motion.div>
+          <div className="-mx-1"><Chart data={Array.isArray(h.d) ? h.d.map((p: any) => ({ t: p.t, v: Number(p.p) })) : []} /><RangeTabs v={range} on={setRange} /></div>
           <Card>
             <div className="text-sm text-mute">Your balance</div>
             <div className="text-xl font-semibold">{fmt(bal?.amount || 0, 8)} {symbol}</div>
@@ -556,7 +530,7 @@ export function AssetSheet({ symbol, pf, onClose, open }: any) {
             <div className="font-semibold">Price alerts</div>
             <div className="flex gap-2">
               {["above", "below"].map((d) => <button key={d} onClick={() => setADir(d)} className={`px-3.5 py-2 rounded-full text-sm font-medium chip ${aDir === d ? "chip-on" : ""}`}>{d === "above" ? "Above" : "Below"}</button>)}
-              <input inputMode="decimal" value={aTarget} onChange={(e) => setATarget(e.target.value.replace(",", "."))} placeholder="Target price" className="flex-1 min-w-0 px-3 py-2 rounded-xl glass outline-none focus:ring-2 focus:ring-brand/60" />
+              <input inputMode="decimal" value={aTarget} onChange={(e) => setATarget(e.target.value.replace(",", "."))} placeholder="Target price" className="flex-1 min-w-0 px-3 py-2 rounded-xl glass outline-none focus:ring-2 focus:ring-ink/15" />
             </div>
             <button disabled={!(Number(aTarget) > 0)} onClick={addAlert} className="w-full py-2.5 rounded-2xl btn-grad font-medium">Add alert</button>
             {Array.isArray(alerts.d) && alerts.d.length > 0 ? alerts.d.map((al: any) => (

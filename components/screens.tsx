@@ -22,7 +22,7 @@ export function ReceiveSheet({ show, onClose, me, pf }: any) {
   const share = () => tg()?.openTelegramLink ? tg().openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("Send me virtual tokens on CryptoNOVA")}`) : navigator.share?.({ url: link });
   const Row = ({ l, v }: any) => <div className="flex justify-between items-center py-2 text-sm"><span className="text-mute">{l}</span><button onClick={() => copy(v)} className="font-mono flex items-center gap-1">{v}<Copy size={12} /></button></div>;
   return (<Sheet open={show} onClose={onClose} title="Receive"><div className="space-y-4">
-    <Card className="grid place-items-center !py-6"><div className="bg-white p-3 rounded-2xl" style={{ boxShadow: "0 0 0 6px rgba(124,58,237,.18), 0 20px 50px -18px rgba(124,58,237,.8)" }}><QRCodeSVG value={link} size={176} fgColor="#17181C" /></div><div className="text-xs text-mute mt-3">Internal CryptoNOVA link — not a blockchain address</div></Card>
+    <Card className="grid place-items-center !py-6"><div className="bg-white p-3 rounded-2xl" style={{ boxShadow: "0 0 0 1px rgba(0,0,0,.06)" }}><QRCodeSVG value={link} size={176} fgColor="#17181C" /></div><div className="text-xs text-mute mt-3">Internal CryptoNOVA link — not a blockchain address</div></Card>
     <Card className="!py-2"><Row l="Username" v={me?.username ? "@" + me.username : "—"} /><Row l="User ID" v={me?.id} /><Row l="Wallet ID" v={pf?.wallet_id} /></Card>
     <div className="grid grid-cols-2 gap-3"><button onClick={() => copy(pf?.wallet_id)} className="py-3 rounded-2xl bg-card border border-line font-medium">Copy ID</button>
       <button onClick={share} className="py-3 rounded-2xl btn-grad font-medium flex items-center justify-center gap-2"><Share2 size={16} />Share</button></div></div></Sheet>);
@@ -68,7 +68,7 @@ export function SendSheet({ show, onClose, pf, me, onDone, openTx, goWallet, onR
   return (
     <Sheet open={show} onClose={onClose} title="Send"><div className="space-y-4">
       {step === 0 && <>
-        <input autoFocus value={to} onChange={(e) => setTo(e.target.value)} placeholder="@username or internal ID" className="w-full p-4 rounded-2xl glass outline-none focus:ring-2 focus:ring-brand/60" />
+        <input autoFocus value={to} onChange={(e) => setTo(e.target.value)} placeholder="@username or internal ID" className="w-full p-4 rounded-2xl glass outline-none focus:ring-2 focus:ring-ink/15" />
         {Array.isArray(recents.d) && recents.d.length > 0 && <div><div className="text-xs text-mute mb-2">Recent</div><div className="flex gap-2 flex-wrap">{recents.d.map((r: any) => <button key={r.username} onClick={() => setTo("@" + r.username)} className="px-3 py-1.5 rounded-full chip text-sm">@{r.username}</button>)}</div></div>}
       </>}
       {step === 1 && (owned.length === 0 ? (
@@ -77,8 +77,8 @@ export function SendSheet({ show, onClose, pf, me, onDone, openTx, goWallet, onR
       ) : <>
         <Card className="flex items-center gap-3"><div className="w-10 h-10 rounded-full btn-grad grid place-items-center">{(rec.username || "?")[0]}</div><div className="flex-1">{recName}</div></Card>
         <div className="flex gap-2 overflow-x-auto no-scrollbar">{owned.map((a: any) => <button key={a.symbol} onClick={() => setSym(a.symbol)} className={`px-3 py-2 rounded-2xl chip flex items-center gap-2 ${symbol === a.symbol ? "chip-on" : ""}`}><AssetIcon symbol={a.symbol} size={22} />{a.symbol}</button>)}</div>
-        <input inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.replace(",", "."))} placeholder="0.00" className="w-full text-3xl font-semibold p-4 rounded-2xl glass outline-none focus:ring-2 focus:ring-brand/60" />
-        <div className="flex justify-between text-sm text-mute"><span>Available {fmt(bal, 8)} {symbol}</span><button className="text-brand" onClick={() => setAmt(String(bal))}>Max</button></div>
+        <input inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.replace(",", "."))} placeholder="0.00" className="w-full text-3xl font-semibold p-4 rounded-2xl glass outline-none focus:ring-2 focus:ring-ink/15" />
+        <div className="flex justify-between text-sm text-mute"><span>Available {fmt(bal, 8)} {symbol}</span><button className="text-ink" onClick={() => setAmt(String(bal))}>Max</button></div>
       </>)}
       {step === 2 && <>
         <div className="text-xs text-mute">Check the details before you confirm.</div>
@@ -139,7 +139,7 @@ export function SwapSheet({ show, onClose, pf, assets, preset, onDone }: any) {
         <div className="text-mute text-sm mt-1">{done.amount_in} {from} → {done.amount_out} {to}</div></div> : <>
       <Card className="space-y-3"><div className="flex items-center justify-between"><span className="text-sm text-mute">You pay</span><Sel v={from} on={setFrom} /></div>
         <input inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.replace(",", "."))} placeholder="0.00" className="w-full text-3xl font-semibold bg-transparent outline-none" />
-        <div className="flex justify-between text-sm text-mute"><span>Available {fmt(bal, 8)} {from}</span><button className="text-brand" onClick={() => setAmt(String(bal))}>Max</button></div></Card>
+        <div className="flex justify-between text-sm text-mute"><span>Available {fmt(bal, 8)} {from}</span><button className="text-ink" onClick={() => setAmt(String(bal))}>Max</button></div></Card>
       <div className="grid place-items-center -my-2"><motion.button onClick={flip} animate={{ rotate: spin }} whileTap={{ scale: 0.88 }} transition={{ type: "spring", stiffness: 300, damping: 18 }} aria-label="Flip" className="relative z-10 w-11 h-11 rounded-full btn-grad grid place-items-center ring-4 ring-[rgb(var(--bg))]"><Repeat size={18} /></motion.button></div>
       <Card className="space-y-2"><div className="flex items-center justify-between"><span className="text-sm text-mute">You receive (estimate)</span><Sel v={to} on={setTo} /></div>
         <div className="text-3xl font-semibold">{quote ? fmt(quote.amount_out, 8) : "—"}</div>
