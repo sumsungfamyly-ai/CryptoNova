@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { motion } from "framer-motion";
 import { Copy, Repeat, Share2 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { api, fmt, tg, usd } from "../lib/api";
@@ -21,7 +22,7 @@ export function ReceiveSheet({ show, onClose, me, pf }: any) {
   const share = () => tg()?.openTelegramLink ? tg().openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("Send me virtual tokens on CryptoNOVA")}`) : navigator.share?.({ url: link });
   const Row = ({ l, v }: any) => <div className="flex justify-between items-center py-2 text-sm"><span className="text-mute">{l}</span><button onClick={() => copy(v)} className="font-mono flex items-center gap-1">{v}<Copy size={12} /></button></div>;
   return (<Sheet open={show} onClose={onClose} title="Receive"><div className="space-y-4">
-    <Card className="grid place-items-center !py-6"><div className="bg-white p-3 rounded-2xl"><QRCodeSVG value={link} size={176} fgColor="#17181C" /></div><div className="text-xs text-mute mt-3">Internal CryptoNOVA link — not a blockchain address</div></Card>
+    <Card className="grid place-items-center !py-6"><div className="bg-white p-3 rounded-2xl" style={{ boxShadow: "0 0 0 6px rgba(124,58,237,.18), 0 20px 50px -18px rgba(124,58,237,.8)" }}><QRCodeSVG value={link} size={176} fgColor="#17181C" /></div><div className="text-xs text-mute mt-3">Internal CryptoNOVA link — not a blockchain address</div></Card>
     <Card className="!py-2"><Row l="Username" v={me?.username ? "@" + me.username : "—"} /><Row l="User ID" v={me?.id} /><Row l="Wallet ID" v={pf?.wallet_id} /></Card>
     <div className="grid grid-cols-2 gap-3"><button onClick={() => copy(pf?.wallet_id)} className="py-3 rounded-2xl bg-card border border-line font-medium">Copy ID</button>
       <button onClick={share} className="py-3 rounded-2xl btn-grad font-medium flex items-center justify-center gap-2"><Share2 size={16} />Share</button></div></div></Sheet>);
@@ -125,7 +126,8 @@ export function SwapSheet({ show, onClose, pf, assets, preset, onDone }: any) {
     if (!show || !(Number(amt) > 0) || from === to) return;
     const t = setTimeout(() => api(`/swap/quote?from_symbol=${from}&to_symbol=${to}&amount=${amt}`).then(setQuote).catch((e) => setErr(e.message)), 300);
     return () => clearTimeout(t); }, [amt, from, to, show]);
-  const flip = () => { setFrom(to); setTo(from); };
+  const [spin, setSpin] = useState(0);
+  const flip = () => { setFrom(to); setTo(from); setSpin((x) => x + 180); play("tap"); };
   const confirm = async () => { setBusy(true); setErr("");
     try { const minRecv = (Number(quote.amount_out) * 0.99).toFixed(8);   // 1% slippage tolerance
       setDone(await api("/swap", { method: "POST", body: JSON.stringify({ from_symbol: from, to_symbol: to, amount: amt, min_receive: minRecv, idempotency_key: key }) }));
@@ -133,12 +135,12 @@ export function SwapSheet({ show, onClose, pf, assets, preset, onDone }: any) {
     catch (e: any) { setErr(e.message); if (e.code === "price_changed") setQuote(null); } finally { setBusy(false); } };
   const Sel = ({ v, on }: any) => <select value={v} onChange={(e) => on(e.target.value)} className="bg-bg border border-line rounded-xl px-3 py-2 font-medium">{syms.map((s) => <option key={s}>{s}</option>)}</select>;
   return (<Sheet open={show} onClose={onClose} title="Swap"><div className="space-y-4">
-    {done ? <div className="text-center py-8"><div className="text-5xl mb-3">✓</div><div className="text-xl font-semibold">Swapped</div>
+    {done ? <div className="text-center py-8"><SuccessMark /><div className="text-xl font-semibold mt-3">Swapped</div>
         <div className="text-mute text-sm mt-1">{done.amount_in} {from} → {done.amount_out} {to}</div></div> : <>
       <Card className="space-y-3"><div className="flex items-center justify-between"><span className="text-sm text-mute">You pay</span><Sel v={from} on={setFrom} /></div>
         <input inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.replace(",", "."))} placeholder="0.00" className="w-full text-3xl font-semibold bg-transparent outline-none" />
         <div className="flex justify-between text-sm text-mute"><span>Available {fmt(bal, 8)} {from}</span><button className="text-brand" onClick={() => setAmt(String(bal))}>Max</button></div></Card>
-      <div className="grid place-items-center -my-2"><button onClick={flip} className="w-10 h-10 rounded-full bg-card border border-line grid place-items-center text-brand"><Repeat size={18} /></button></div>
+      <div className="grid place-items-center -my-2"><motion.button onClick={flip} animate={{ rotate: spin }} whileTap={{ scale: 0.88 }} transition={{ type: "spring", stiffness: 300, damping: 18 }} aria-label="Flip" className="relative z-10 w-11 h-11 rounded-full btn-grad grid place-items-center ring-4 ring-[rgb(var(--bg))]"><Repeat size={18} /></motion.button></div>
       <Card className="space-y-2"><div className="flex items-center justify-between"><span className="text-sm text-mute">You receive (estimate)</span><Sel v={to} on={setTo} /></div>
         <div className="text-3xl font-semibold">{quote ? fmt(quote.amount_out, 8) : "—"}</div>
         {quote && <div className="text-xs text-mute">1 {from} ≈ {fmt(quote.rate, 8)} {to} · fee {quote.fee_percent}% ({fmt(quote.fee, 8)} {to}) · DEMO prices</div>}</Card>

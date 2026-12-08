@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useDragControls, useMotionValue, useSpring, useTransform } from "framer-motion";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, YAxis } from "recharts";
 import { Check, Sparkles, X } from "lucide-react";
 import { copyToClipboard } from "../lib/clipboard";
@@ -34,7 +34,7 @@ export const AssetIcon = ({ symbol, size = 40 }: { symbol: string; size?: number
 };
 
 export const Card = ({ children, className = "", onClick }: any) => (
-  <motion.div whileTap={onClick ? { scale: 0.985 } : undefined} onClick={onClick} className={`glass rounded-[22px] p-4 ${className}`}>{children}</motion.div>
+  <motion.div whileTap={onClick ? { scale: 0.985 } : undefined} onClick={onClick} className={`glass rounded-[22px] p-4 ${onClick ? "glass-hover cursor-pointer" : ""} ${className}`}>{children}</motion.div>
 );
 export const Skeleton = ({ className = "" }: { className?: string }) => <div className={`skeleton ${className}`} />;
 
@@ -148,6 +148,7 @@ export function Chart({ data, h = 170, mask = false }: { data: { t: string; v: n
 }
 
 export function Sheet({ open, onClose, title, children }: any) {
+  const drag = useDragControls();
   useEffect(() => {
     if (!open) return;
     const h = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -156,13 +157,19 @@ export function Sheet({ open, onClose, title, children }: any) {
   }, [open, onClose]);
   return (
     <AnimatePresence>{open && (<>
-      <motion.div className="fixed inset-0 z-40 bg-black/55 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
-      <motion.div className="fixed inset-x-0 bottom-0 z-50 max-w-xl mx-auto max-h-[92vh] overflow-y-auto rounded-t-[30px] glass p-5 pb-10"
-        style={{ background: "rgb(var(--bg) / .95)" }} initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "spring", damping: 32, stiffness: 340 }}>
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line" />
-        <div className="flex items-center justify-between mb-4">
-          <div className="text-lg font-semibold">{title}</div>
-          <button onClick={onClose} aria-label="Close" className="p-2 rounded-full glass"><X size={16} /></button>
+      <motion.div className="fixed inset-0 z-40 bg-black/55 backdrop-blur-[6px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
+      <motion.div className="fixed inset-x-0 bottom-0 z-50 max-w-xl mx-auto max-h-[92vh] overflow-y-auto no-scrollbar rounded-t-[32px] glass px-5 pb-10"
+        style={{ background: "rgb(var(--bg) / .94)", boxShadow: "0 -20px 60px -20px rgba(0,0,0,.6), inset 0 1px 0 var(--hi)" }}
+        initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "spring", damping: 32, stiffness: 340 }}
+        drag="y" dragControls={drag} dragListener={false} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.7 }}
+        onDragEnd={(_: any, i: any) => { if (i.offset.y > 110 || i.velocity.y > 650) onClose(); }}>
+        <div className="sticky top-0 z-10 -mx-5 px-5 pt-3 pb-3 mb-2 cursor-grab active:cursor-grabbing" style={{ touchAction: "none", background: "linear-gradient(rgb(var(--bg) / .97) 70%, rgb(var(--bg) / 0))" }}
+          onPointerDown={(e) => drag.start(e)}>
+          <div className="mx-auto mb-3 h-1.5 w-11 rounded-full bg-line" />
+          <div className="flex items-center justify-between">
+            <div className="text-lg font-semibold tracking-tight">{title}</div>
+            <button onPointerDown={(e) => e.stopPropagation()} onClick={onClose} aria-label="Close" className="p-2 rounded-full glass press"><X size={16} /></button>
+          </div>
         </div>
         {children}
       </motion.div></>)}
@@ -170,11 +177,90 @@ export function Sheet({ open, onClose, title, children }: any) {
   );
 }
 
-export const RANGES = ["1H", "24H", "7D", "30D", "90D", "ALL"];
-export const RangeTabs = ({ v, on }: { v: string; on: (r: string) => void }) => (
-  <div className="flex gap-1 rounded-2xl p-1 mt-3 bg-line/40">{RANGES.map((r) => (
-    <button key={r} onClick={() => on(r)} className={`flex-1 text-xs py-1.5 rounded-xl font-semibold transition ${v === r ? "btn-grad" : "text-mute"}`}>{r}</button>))}</div>
+/** Animated aurora + stars + grain behind the whole Mini App. */
+export const Backdrop = () => (
+  <div className="backdrop" aria-hidden>
+    <div className="blob blob-a" /><div className="blob blob-b" /><div className="blob blob-c" />
+    <div className="stars" /><div className="grain" />
+  </div>
 );
+
+/** Card that tilts in 3D following the pointer, with a moving light reflection. */
+export function TiltCard({ children, className = "", style }: any) {
+  const mx = useMotionValue(0.5), my = useMotionValue(0.5);
+  const rx = useSpring(useTransform(my, [0, 1], [7, -7]), { stiffness: 180, damping: 18 });
+  const ry = useSpring(useTransform(mx, [0, 1], [-9, 9]), { stiffness: 180, damping: 18 });
+  const gx = useTransform(mx, [0, 1], ["0%", "100%"]), gy = useTransform(my, [0, 1], ["0%", "100%"]);
+  const light = useTransform([gx, gy] as any, ([x, y]: any) => `radial-gradient(60% 60% at ${x} ${y}, rgba(255,255,255,.22), transparent 60%)`);
+  const move = (e: any) => { const r = e.currentTarget.getBoundingClientRect(); mx.set((e.clientX - r.left) / r.width); my.set((e.clientY - r.top) / r.height); };
+  const reset = () => { mx.set(0.5); my.set(0.5); };
+  return (
+    <div style={{ perspective: 900 }}>
+      <motion.div onPointerMove={move} onPointerLeave={reset} onPointerUp={reset} onPointerCancel={reset}
+        style={{ rotateX: rx, rotateY: ry, transformStyle: "preserve-3d", ...style }} className={className}
+        initial={{ opacity: 0, y: 18, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.6, ease: [0.2, 0.8, 0.2, 1] }}>
+        <motion.div className="absolute inset-0 z-[1] pointer-events-none" style={{ background: light }} />
+        {children}
+      </motion.div>
+    </div>
+  );
+}
+
+/** Endless horizontal ticker of asset prices. */
+export function Ticker({ assets, onOpen }: { assets: any[]; onOpen?: (s: string) => void }) {
+  if (!assets || assets.length === 0) return null;
+  const items = [...assets, ...assets, ...assets, ...assets].slice(0, Math.max(8, assets.length * 2));
+  const row = [...items, ...items];
+  return (
+    <div className="ticker overflow-hidden mt-4 -mx-4">
+      <div className="ticker-track gap-2 px-4">
+        {row.map((a: any, i: number) => {
+          const up = Number(a.change_24h || 0) >= 0;
+          return (
+            <button key={i} onClick={() => onOpen && onOpen(a.symbol)} className="glass rounded-full pl-1.5 pr-3 py-1.5 flex items-center gap-2 shrink-0 text-xs press">
+              <AssetIcon symbol={a.symbol} size={22} />
+              <span className="font-semibold">{a.symbol}</span>
+              <span className="tabular-nums">${Number(a.price).toLocaleString("en-US", { maximumFractionDigits: Number(a.price) < 10 ? 4 : 2 })}</span>
+              <span className={`tabular-nums font-semibold ${up ? "text-ok" : "text-bad"}`}>{a.change_24h == null ? "—" : `${up ? "▲" : "▼"} ${Math.abs(Number(a.change_24h)).toFixed(2)}%`}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Segmented bar that shows how the portfolio value is split between assets. */
+export function AllocationBar({ items }: { items: { symbol: string; value: number }[] }) {
+  const total = items.reduce((s, x) => s + x.value, 0);
+  if (!total) return null;
+  const parts = items.filter((x) => x.value > 0).sort((a, b) => b.value - a.value);
+  return (
+    <div className="glass rounded-[22px] p-4">
+      <div className="flex h-2.5 rounded-full overflow-hidden gap-[3px]">
+        {parts.map((x, i) => {
+          const th = assetTheme(x.symbol);
+          return <motion.div key={x.symbol} className="h-full rounded-full" style={{ background: `linear-gradient(90deg,${th.from},${th.to})`, boxShadow: `0 0 10px ${th.to}88` }}
+            initial={{ width: 0 }} animate={{ width: `${(x.value / total) * 100}%` }} transition={{ delay: 0.15 + i * 0.08, duration: 0.8, ease: [0.2, 0.8, 0.2, 1] }} />;
+        })}
+      </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1.5 mt-3">
+        {parts.map((x) => {
+          const th = assetTheme(x.symbol);
+          return <div key={x.symbol} className="flex items-center gap-1.5 text-xs"><span className="w-2 h-2 rounded-full" style={{ background: th.to, boxShadow: `0 0 6px ${th.to}` }} /><span className="font-medium">{x.symbol}</span><span className="text-mute tabular-nums">{((x.value / total) * 100).toFixed(1)}%</span></div>;
+        })}
+      </div>
+    </div>
+  );
+}
+
+export const RANGES = ["1H", "24H", "7D", "30D", "90D", "ALL"];
+export const RangeTabs = ({ v, on }: { v: string; on: (r: string) => void }) => { const RANGE_ID = useId().replace(/:/g, ""); return (
+  <div className="flex gap-1 rounded-2xl p-1 mt-3 bg-line/40">{RANGES.map((r) => (
+    <button key={r} onClick={() => on(r)} className={`relative flex-1 text-xs py-1.5 rounded-xl font-semibold transition-colors ${v === r ? "text-white" : "text-mute"}`}>
+      {v === r && <motion.span layoutId={`range-${RANGE_ID}`} className="absolute inset-0 rounded-xl btn-grad" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
+      <span className="relative">{r}</span></button>))}</div>
+); };
 
 /** Branded loading screen: logo with glow, floating particles, shimmer bar. */
 export function Splash() {

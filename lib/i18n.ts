@@ -4,6 +4,20 @@ export type Lang = "en" | "ru";
 const KEY = "nova_lang";
 
 const RU: Record<string, string> = {
+ "Connecting to Telegram…": "Подключение к Telegram…",
+ "Signing in securely…": "Безопасный вход…",
+ "Loading your portfolio…": "Загружаем ваш портфель…",
+ "Syncing markets…": "Синхронизация рынка…",
+ "Welcome aboard!": "Добро пожаловать!",
+ "Educational simulator · All assets are virtual": "Учебный симулятор · Все активы виртуальные",
+ "Good night,": "Доброй ночи,",
+ "Good morning,": "Доброе утро,",
+ "Good afternoon,": "Добрый день,",
+ "Good evening,": "Добрый вечер,",
+ "Top gainer": "Лидер роста",
+ "Top loser": "Лидер падения",
+ "Flip": "Поменять местами",
+ "assets": "активов",
  "Home": "Главная",
  "Markets": "Рынок",
  "Wallet": "Кошелёк",
